@@ -1,0 +1,60 @@
+/* =====================================================================
+   Pilihan warna tema (data-palet di <html>), bisa digabung dengan mode terang/gelap.
+   Hijau = bawaan (tidak mengubah apa pun). Dimuat setelah app-theme.css.
+   ===================================================================== */
+:root[data-palet]:not([data-palet="hijau"]) {
+  --brand-soft: rgba(var(--brand-rgb), .13); --brand-tint: rgba(var(--brand-rgb), .06);
+  --row-hover: rgba(var(--brand-rgb), .08); --hl-key: rgba(var(--brand-rgb), .16); --hl-imp: rgba(var(--brand-rgb), .08);
+}
+
+/* Biru Stadion */
+:root[data-palet="biru"] {
+  --brand: #1d5fe0; --brand-2: #1747a8; --brand-rgb: 29, 95, 224; --brand-hi: #3b82f6; --deep: #1d4ed8;
+  --lime: #5ee1ff; --lime-rgb: 94, 225, 255; --hero-mid: #0c2148; --side-mid: #0b1a38; --side-end: #0a2a5c;
+}
+:root[data-theme="dark"][data-palet="biru"] { --brand: #4f8dff; --brand-2: #8db5ff; --brand-rgb: 79, 141, 255; --bg: #050a18; --card: #0c1630; --card-2: #101d3d; --line: #1a2a4d; --line-2: #2a3d69; }
+
+/* Merah Derby */
+:root[data-palet="merah"] {
+  --brand: #cf1f3a; --brand-2: #9c1529; --brand-rgb: 207, 31, 58; --brand-hi: #ef3b55; --deep: #b5172f;
+  --lime: #ffd23f; --lime-rgb: 255, 210, 63; --navy: #170a10; --hero-mid: #3a0d18; --side-mid: #1f0b12; --side-end: #4a0f1c;
+}
+:root[data-theme="dark"][data-palet="merah"] { --brand: #ff4d63; --brand-2: #ff8a99; --brand-rgb: 255, 77, 99; --bg: #0f070a; --card: #1a0d12; --card-2: #221118; --line: #33171f; --line-2: #4a222d; }
+
+/* Emas Juara */
+:root[data-palet="emas"] {
+  --brand: #a8780a; --brand-2: #7d5905; --brand-rgb: 168, 120, 10; --brand-hi: #d29a17; --deep: #8a6206;
+  --lime: #ffe27a; --lime-rgb: 255, 226, 122; --navy: #14110a; --hero-mid: #2b220f; --side-mid: #1a160c; --side-end: #3a2c0a;
+}
+:root[data-theme="dark"][data-palet="emas"] { --brand: #f4b730; --brand-2: #ffd36e; --brand-rgb: 244, 183, 48; --bg: #0c0a06; --card: #17130b; --card-2: #1f1a0f; --line: #2e2715; --line-2: #463b1f; }
+
+/* Ungu Malam */
+:root[data-palet="ungu"] {
+  --brand: #7a3ae6; --brand-2: #5b25b5; --brand-rgb: 122, 58, 230; --brand-hi: #9461f5; --deep: #6d28d9;
+  --lime: #f5a8ff; --lime-rgb: 245, 168, 255; --navy: #120a24; --hero-mid: #2a1150; --side-mid: #170d2e; --side-end: #36125e;
+}
+:root[data-theme="dark"][data-palet="ungu"] { --brand: #a78bfa; --brand-2: #c9b8ff; --brand-rgb: 167, 139, 250; --bg: #0a0714; --card: #140e26; --card-2: #1a1330; --line: #2a1f47; --line-2: #3d2e66; }
+
+/* Oranye Senja */
+:root[data-palet="oranye"] {
+  --brand: #e2560c; --brand-2: #b0420a; --brand-rgb: 226, 86, 12; --brand-hi: #f97316; --deep: #c2410c;
+  --lime: #fde047; --lime-rgb: 253, 224, 71; --navy: #160c06; --hero-mid: #3a1a0a; --side-mid: #1d1009; --side-end: #4a1d06;
+}
+:root[data-theme="dark"][data-palet="oranye"] { --brand: #fb8c3c; --brand-2: #ffb57d; --brand-rgb: 251, 140, 60; --bg: #0e0805; --card: #1a110b; --card-2: #22160e; --line: #352214; --line-2: #4d321e; }
+
+/* Warna terang di tombol utama mode gelap: teks gelap supaya terbaca */
+:root[data-theme="dark"][data-palet]:not([data-palet="hijau"]) .btn.primary { color: #0b0b0b; }
+
+/* ---------- Menu pilih tema ---------- */
+.theme-menu { position: fixed; z-index: 9999; width: 268px; background: var(--card); color: var(--ink); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 14px; }
+.theme-menu h5 { margin: 0 0 8px; font-size: 11px; letter-spacing: .8px; text-transform: uppercase; color: var(--ink-3); }
+.tm-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; }
+.tm-mode button { border: 1px solid var(--line-2); background: var(--card-2); color: var(--ink); border-radius: 9px; padding: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+.tm-mode button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+:root[data-theme="dark"] .tm-mode button.on { color: #0b0b0b; }
+.tm-pal { display: grid; gap: 4px; }
+.tm-pal button { display: flex; align-items: center; gap: 10px; border: 1px solid transparent; background: none; color: var(--ink); border-radius: 9px; padding: 6px 8px; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; }
+.tm-pal button:hover { background: var(--row-hover); }
+.tm-pal button.on { border-color: var(--brand); background: var(--brand-tint); }
+.tm-pal .sw { width: 34px; height: 20px; border-radius: 6px; flex: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .15); }
+.tm-pal .ck { margin-left: auto; color: var(--brand); font-weight: 800; }

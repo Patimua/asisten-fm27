@@ -279,7 +279,7 @@ class SetupForm : Form
                 Say("Menghentikan Asisten yang sedang berjalan…"); Installer.StopRunning(dir);
                 Directory.CreateDirectory(dir); Directory.CreateDirectory(Path.Combine(dir, "data"));
                 Say("Menyalin berkas aplikasi…"); Installer.Extract("app.zip", dir, p => Prog(p), true);
-                if (o.plugin) { Say("Menyiapkan plugin Jembatan…"); Installer.Extract("jembatan.zip", Path.Combine(dir, "native", "jembatan"), null, false); }
+                if (o.plugin || Directory.Exists(Path.Combine(dir, "native", "jembatan"))) { Say("Menyiapkan plugin Jembatan…"); Installer.Extract("jembatan.zip", Path.Combine(dir, "native", "jembatan"), null, false); }
                 var un = Path.Combine(dir, "Uninstall Asisten FM27.exe");
                 try { if (!string.Equals(Application.ExecutablePath, un, StringComparison.OrdinalIgnoreCase)) File.Copy(Application.ExecutablePath, un, true); } catch { }
                 Say("Membuat shortcut…");

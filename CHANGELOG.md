@@ -2,6 +2,24 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.26 — 30 Nov 2026
+- **Baru — Mode Karier (dipilih sekali per save, seperti pengaturan awal karier FM):** 🏆 **Legit (Ironman)**: semua cheat terkunci; ⚖️ **Hybrid (Quality of Life)**: hanya cheat manajemen yang tidak mengubah performa tim (keuangan, kontrak, izin kerja, klausul, registrasi, minat bergabung, reputasi, board, atribut tanpa masking); 🔓 **Sandbox (Bebas)**: semua terbuka. Mode dikunci untuk save itu dan tidak bisa diganti. Pengaman pemain kesayangan (**Izin Kerja & Non-UE, Hapus Klausul Rilis, Hapus Trait**) tetap tersedia di semua mode. Youth intake & legenda otomatis hanya berjalan di Sandbox.
+- **Baru — Kunci pensil editor FM (In-Game Editor):** di Legit & Hybrid panel editor FM tidak bisa dibuka (plugin Jembatan logika 1.9). Terbuka lagi di Sandbox.
+- **Baru — Perkembangan Tanpa Cheat** (profil pemain, kolom **Puncak Realistis** di Scouting & Database, preset **🚀 Cepat ke PA** dan **⚠️ PA Menipu**): perkiraan CA puncak realistis dari usia, ruang tumbuh, kepribadian, kebugaran alami, rawan cedera, menit bermain dan klub, lengkap dengan penghambat, saran, dan skenario "kalau main rutin".
+- **Baru — Pemahaman Taktik** (profil pemain klub Anda): pemahaman, buy-in, dan kecocokan peran dari layar Effectiveness FM, kecepatan belajar taktik, peran paling cocok, area taktik tim terlemah, dan sesi latihan FM yang perlu ditambah.
+- **Lihat di PA lebih realistis:** proyeksi kini memakai rata-rata pemain nyata di posisi yang sama pada CA sekarang vs PA (kiper CA ±168 nyata tidak punya atribut 20), bukan lagi semua atribut dikali PA/CA.
+- **Pasang ke FM (Program Mingguan) dikunci sementara:** dua kali membuat FM crash. Pilih program minggu langsung di FM sampai Asisten memakai jalur aman Teknik Oda.
+- Plugin Jembatan logika 1.9: alat diagnostik `metode` / `rekam` untuk pengembangan.
+
+## 27.1.25 — 27 Nov 2026
+- **Perbaikan Program Mingguan (penyebab FM crash / layar kosong):** contoh perintah dari jadwal U21/U18 kini ditolak, hanya jadwal **Tim Utama** yang dipakai. Tanggal minggu latihan kini tepat (Senin). Plugin Jembatan logika 1.6 menulis setiap nilai sebagai salinan baru dan membatalkan pengiriman bila ada nilai lain yang ikut berubah. Sementara hanya satu minggu per kirim, dengan peringatan simpan game dulu.
+- Installer kini selalu memperbarui plugin Jembatan bila sudah pernah dipasang.
+
+## 27.1.24 — 27 Nov 2026
+- **Baru — Program Mingguan FM27 (cara Toby):** FM27 memakai satu program latihan per minggu. Halaman Latihan → Tim Utama kini memilihkan program 6 minggu ke depan (Pramusim / Pemahaman Taktis / Campuran / Pengembangan) dari jumlah laga, fase pramusim, pemahaman taktik (TE Teknik Oda) dan cedera, lengkap dengan alasan dan dampak program dari FM. Tombol **Pasang ke FM** (semua minggu atau per minggu) memasangnya lewat plugin Jembatan. Pertama kali per sesi FM: pilih program satu minggu secara manual di FM, Asisten lanjut sendiri. *Belum teruji di FM: coba "Pasang minggu ini" pada satu minggu dulu.* Jadwal sesi harian lama dipindah ke bagian lipat.
+- **Baru — pilihan tema:** klik tombol tema (kanan atas) untuk memilih mode Terang/Gelap dan 6 warna: Hijau Lapangan, Biru Stadion, Merah Derby, Emas Juara, Ungu Malam, Oranye Senja.
+- Plugin Jembatan logika 1.5 (bisa mengatur tanggal minggu latihan).
+
 ## 27.1.23 — 27 Nov 2026
 - **Panah ‹ › profil pemain tidak berpindah lagi:** kini selalu di ujung kiri baris tab. Tinggi header tetap untuk semua pemain (nama/klub panjang dipotong dengan …, tidak melipat).
 - **Lihat di PA:** mematikan centang *Tetap aktif* langsung mengembalikan tampilan ke CA. Tombol Saat ini / Lihat di PA kini kontras di tema gelap.

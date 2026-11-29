@@ -79,7 +79,7 @@ class Capa : Form {
       Func<int, int, bool> gold = (x, y) => { int i = y * stride + x * 4; int b = buf[i], g = buf[i + 1], r = buf[i + 2]; return r > 190 && g > 140 && b < 150 && r - b > 80; };
       Func<int, int, bool> or = (x, y) => { int i = y * stride + x * 4; int b = buf[i], gg = buf[i + 1], r = buf[i + 2]; return r > 170 && gg > 85 && gg < 150 && b < 50; };
       Func<int, int, bool> dark = (x, y) => { int i = y * stride + x * 4; return buf[i] < 20 && buf[i + 1] < 20 && buf[i + 2] < 20; };
-      int minRun = Math.Max(14, h / 80), maxRun = h / 12;
+      int minRun = Math.Max(14, h / 80), maxRun = Math.Max(minRun + 4, h / 28);
 
       // 1. logo Teknik Oda 1.1+: kolom biru tua setinggi tombol yang berisi huruf emas di sebelah kirinya
       for (int x = x1; x >= x0; x--) {
@@ -87,9 +87,15 @@ class Capa : Form {
         for (int y = y0; y <= y1 + 1; y++) {
           if (y <= y1 && navy(x, y)) { if (run == 0) top = y; run++; continue; }
           if (run >= minRun && run < maxRun) {
-            int golds = 0;
-            for (int gx = Math.Max(0, x - run); gx < x; gx++) for (int gy = top; gy < top + run; gy++) if (gold(gx, gy)) golds++;
-            if (golds >= run / 2) {
+            int golds = 0, gx0 = int.MaxValue, gx1 = -1, gy0 = int.MaxValue, gy1 = -1, edge = 0, edgeNavy = 0, sx = Math.Max(0, x - run);
+            for (int gx = sx; gx < x; gx++) for (int gy = top; gy < top + run; gy++) {
+              if (gold(gx, gy)) { golds++; gx0 = Math.Min(gx0, gx); gx1 = Math.Max(gx1, gx); gy0 = Math.Min(gy0, gy); gy1 = Math.Max(gy1, gy); }
+              if (gx == sx + 1 || gx == x - 1 || gy == top + 1 || gy == top + run - 2) { edge++; if (navy(gx, gy)) edgeNavy++; }
+            }
+            // logo "T": kotak biru tua utuh (tepi hampir semua navy), huruf emas di tengah, tidak menyentuh tepi
+            bool logo = golds >= run / 2 && edgeNavy * 10 >= edge * 7 && gx0 > sx + 1 && gx1 < x - 2 && gy0 > top + 1 && gy1 < top + run - 2
+              && (gx1 - gx0) * 10 >= run * 3 && (gy1 - gy0) * 10 >= run * 4;
+            if (logo) {
               // perpanjang ke kanan selama strip (latar biru tua) berlanjut, celah antartombol maks. setinggi tombol
               int mid = top + run / 2, right = x, gap = 0;
               for (int xx = x + 1; xx < w && gap <= run; xx++) { if (navy(xx, mid) || navy(xx, top + 2) || navy(xx, top + run - 3)) { right = xx; gap = 0; } else gap++; }
@@ -152,7 +158,7 @@ class Capa : Form {
     using (var gp = Round(new Rectangle(ix, iy, ic, ic), Math.Max(3, ic / 5))) using (var b = new SolidBrush(Color.FromArgb(32, 36, 48))) g.FillPath(b, gp);
     using (var f = new Font("Segoe UI Black", ic * 0.42f, GraphicsUnit.Pixel)) using (var b = new SolidBrush(Color.FromArgb(74, 222, 128))) { var sz = g.MeasureString("CP", f); g.DrawString("CP", f, b, ix + (ic - sz.Width) / 2 + 1, iy + (ic - sz.Height) / 2 + 1); }
     float tx = ix + ic + H * 0.22f;
-    using (var f = new Font("Segoe UI Semibold", H * 0.27f, GraphicsUnit.Pixel)) using (var b = new SolidBrush(ORANGE)) g.DrawString("ASISTEN FM27", f, b, tx, H * 0.06f);
+    using (var f = new Font("Segoe UI Semibold", H * 0.27f, GraphicsUnit.Pixel)) using (var b = new SolidBrush(ORANGE)) { var lbl = "ASISTEN · " + (name.Length > 0 ? name : "FM27"); float maxW = W - tx - H * 0.2f; while (lbl.Length > 12 && g.MeasureString(lbl, f).Width > maxW) lbl = lbl.Substring(0, lbl.Length - 2) + "…"; g.DrawString(lbl, f, b, tx, H * 0.06f); }
     using (var lf = new Font("Segoe UI Semibold", H * 0.38f, GraphicsUnit.Pixel)) using (var vf = new Font("Segoe UI", H * 0.42f, FontStyle.Bold, GraphicsUnit.Pixel)) {
       float y = H * 0.36f, x = tx;
       Action<string, Font, Color> put = (s, f, c) => { using (var b = new SolidBrush(c)) { g.DrawString(s, f, b, x, y - (f == vf ? H * 0.03f : 0)); x += g.MeasureString(s, f, PointF.Empty, StringFormat.GenericTypographic).Width + H * 0.06f; } };

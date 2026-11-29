@@ -21,6 +21,7 @@
       { k: 'age', h: 'Usia', td: p => `<td class="num">${p.age}</td>` },
       { k: 'ca', h: 'CA', td: p => `<td class="num"><b>${p.ca}</b></td>` },
       { k: 'pa', h: 'PA', td: p => `<td class="num"><b>${p.pa}</b></td>` },
+      { k: 'peak', h: 'Puncak', t: 'Puncak realistis tanpa cheat (perkiraan dari usia, kepribadian, kebugaran, menit bermain, klub)', td: p => window.peakCell ? window.peakCell(p) : `<td class="num">${p.peak ?? '–'}</td>` },
     ];
     if (ST.set === 'umum') return base.concat([
       { k: 'nat', h: 'Negara', td: p => `<td>${esc(p.nat)}</td>` },

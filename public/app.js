@@ -135,6 +135,7 @@ async function route() {
   const r = ROUTES.find(x => x.id === id) || ROUTES[1];
   const page = $('#page'); page.scrollTop = 0; page.dataset.p = id;
   if (STATUS && !STATUS.ok && !['cheat', 'atur'].includes(id)) { page.innerHTML = noData(); return; }
+  if (id === 'cheat' && MODE && MODE.known && !modeId()) { modeLockPage(page); return; }
   page.innerHTML = loading();
   try { await r.fn(page); hubTabs(page, r.id); buildSubnav(page); } catch (e) { page.innerHTML = `<div class="empty"><div style="font-size:46px">🙈</div><h2>Ups, ada yang tidak beres</h2><p>${esc(e.message)}</p><button class="btn primary" onclick="reload()">${ic('refresh', 16)} Coba lagi</button></div>`; }
 }
@@ -267,8 +268,93 @@ async function refreshStatus() {
     + (okS.length ? `<span class="pill ok" title="${esc(okS.map(x => '✓ ' + x.label).join('\n'))}"><i></i>${badS.length ? okS.length + ' siap' : 'Semua siap'}</span>` : '');
   const av = VERSI && VERSI.app ? `<br><b class="app-ver" style="cursor:pointer;text-decoration:underline dotted" title="Lihat catatan perubahan" onclick="showChangelog()">Asisten v${esc(VERSI.app.version)}</b> · untuk FM ${esc(VERSI.app.fm)}${VERSI.fp && VERSI.fp.built ? ` · build FM ${esc(VERSI.fp.built)}` : ''}` : '';
   renderStatbar();
+  await loadMode();
   $('#sideFoot').innerHTML = (STATUS.ok ? `${(STATUS.players || 0).toLocaleString('id')} pemain · ${(STATUS.staff || 0).toLocaleString('id')} staf<br>${esc(m.game || '')} v${esc(m.gameVersion || '')}` : 'Data belum dimuat') + av;
 }
+// ---------- Mode Karier (dipilih sekali per save, seperti pengaturan awal karier FM) ----------
+let MODE = null, MODE_ASKING = false;
+const modeId = () => (MODE && MODE.known ? MODE.mode : null);
+// Cermin lib/mode.js (server tetap penjaga utama)
+function canCheat(action, ctx = {}) {
+  const m = modeId(); if (m === 'sandbox') return true;
+  const P = (MODE && MODE.policy) || {};
+  if (m && ((P.allActions || []).includes(action) || (action === 'cond' && (P.allCond || []).includes(String(ctx.op || ''))))) return true;
+  if (m !== 'hybrid') return false;
+  if (action === 'cond') return (P.hybridCond || []).includes(String(ctx.op || ''));
+  if (action === 'love') return ctx.kind === 'S';
+  return (P.hybridActions || []).includes(action) || (P.hybridExtra || []).includes(action);
+}
+const modeName = () => { const m = MODE && MODE.policy && MODE.policy.modes[modeId()]; return m ? m.name : ''; };
+const modeDeny = () => modeId() ? `Terkunci di Mode ${modeName()} (dikunci untuk save ini).` : 'Pilih Mode Karier dulu.';
+async function loadMode() {
+  try { MODE = await api('/api/mode'); } catch { MODE = null; }
+  renderModeChip();
+  if (MODE && MODE.known && !MODE.mode && !MODE_ASKING) modeChooser();
+}
+function renderModeChip() {
+  const el = $('#pills'); if (!el) return; el.querySelectorAll('.pill.mode').forEach(x => x.remove());
+  const m = modeId(); if (!MODE || !MODE.known) return;
+  const info = m ? MODE.policy.modes[m] : null;
+  el.insertAdjacentHTML('afterbegin', `<span class="pill mode md-${m || 'none'}" title="${esc(info ? `Mode Karier: ${info.name}\nDikunci untuk save ${MODE.club || ''} sejak ${MODE.gameDate ? fmtDate(MODE.gameDate) : 'awal'}. Tidak bisa diubah.` : 'Mode karier belum dipilih')}"><i></i>${info ? info.icon + ' ' + esc(info.short) : 'Pilih mode'}</span>`);
+  const pc = el.querySelector('.pill.mode'); if (pc && !m) pc.onclick = () => modeChooser();
+}
+const MODE_CARDS = [
+  ['legit', '🏆', 'Legit', 'Ironman · save murni', ['Semua cheat Asisten terkunci', 'Kecuali pengaman pemain kesayangan: izin kerja & non-UE, hapus klausul rilis, hapus trait', 'Pensil editor FM (In-Game Editor) diblokir', 'Tetap ada: scouting, database, CA/PA, susunan terbaik, latihan, laporan pemandu, target transfer, staf'], 'Untuk tantangan sejati: hasilnya murni kerja manajer.'],
+  ['hybrid', '⚖️', 'Hybrid', 'Quality of Life', ['Boleh: keuangan, kontrak & gaji, izin kerja & non-UE, hapus klausul rilis & trait, registrasi, minat bergabung, reputasi klub, fasilitas board, atribut tanpa masking', 'Terkunci: CA/PA, atribut, kondisi & moral, kekompakan, youth intake, legenda, Mode Comeback, Hancurkan Tim, atribut staf', 'Pensil editor FM diblokir'], 'Urusan kantor dipermudah, performa tim di lapangan tetap murni.'],
+  ['sandbox', '🔓', 'Sandbox', 'Mode Bebas · cheat on', ['Semua cheat Asisten terbuka', 'Pensil editor FM bebas dipakai', 'Cocok untuk save eksperimen / bersenang-senang'], 'Tanpa batas. Prestasi di save ini tidak dihitung legit.'],
+];
+function modeChooser() {
+  if (MODE_ASKING || !MODE || !MODE.known || MODE.mode) return; MODE_ASKING = true;
+  const bg = document.createElement('div'); bg.className = 'modal-bg mode-bg';
+  bg.innerHTML = `<div class="modal mode-modal" role="dialog" aria-modal="true" aria-labelledby="mdT"><div class="mi">🎮</div><h2 id="mdT">Pilih Mode Karier</h2>
+    <p class="muted" style="margin:0 0 4px">Save: <b>${esc(MODE.club || '')}</b>. Seperti pengaturan awal karier di FM: berlaku untuk save ini dan <b>tidak bisa diubah</b> selama save ini dimainkan.</p>
+    <div class="mode-grid">${MODE_CARDS.map(([k, ico, n, sub, pts, foot]) => `<button class="mode-card md-${k}" data-mode="${k}"><span class="mc-i">${ico}</span><b>${n}</b><small>${sub}</small><ul>${pts.map(t => `<li>${esc(t)}</li>`).join('')}</ul><em>${esc(foot)}</em></button>`).join('')}</div>
+    <p class="muted" style="margin:10px 0 0;font-size:12px">Save baru (karier lain) akan ditanya lagi. Membatalkan cheat lama, membaca data, dan latihan tetap tersedia di semua mode.</p></div>`;
+  document.body.appendChild(bg);
+  bg.querySelectorAll('[data-mode]').forEach(b => b.onclick = async () => {
+    const k = b.dataset.mode, c = MODE_CARDS.find(x => x[0] === k);
+    if (!(await ask({ icon: c[1], tone: 'bad', noEnter: true, title: `Kunci Mode ${c[2]} untuk save ini?`, body: `Mode <b>${c[2]} (${c[3]})</b> akan dikunci untuk save <b>${esc(MODE.club || '')}</b> dan tidak bisa diganti lagi selama save ini.`, ok: 'Ya, kunci mode ini' }))) return;
+    try { MODE = await post('/api/mode', { mode: k }); MODE.known = true; bg.remove(); MODE_ASKING = false; toast(`✓ Mode ${c[2]} dikunci untuk save ini`, 'ok'); renderModeChip(); renderNav(); route(); }
+    catch (e) { toast('Gagal: ' + e.message); if (/sudah dipilih/.test(e.message)) { bg.remove(); MODE_ASKING = false; loadMode().then(() => route()); } }
+  });
+}
+// Tombol cheat → aksi (untuk menandai & mencegah klik yang terkunci di Legit/Hybrid)
+const LOCK_MAP = [
+  ['[data-pstage],[data-stage]', () => ['push']], ['[data-sstage]', () => ['staffPush']], ['[data-sg]', () => ['staffMax']],
+  ['[data-pq]', e => [{ pa: 'pa', hidden: 'hidden', pers: 'pers', gaji: 'contract', perpanjang: 'contract' }[e.dataset.pq] || 'push']],
+  ['[data-abil]', e => [e.dataset.abil === 'pa' ? 'pa' : 'ca']], ['#dLeg', () => ['legend']], ['#paBtn', () => ['pa']], ['#hidBtn', () => ['hidden']], ['#persBtn', () => ['pers']],
+  ['[data-pc],[data-cond]', e => ['cond', { op: e.dataset.pc || e.dataset.cond }]], ['[data-prel],#relBtn,#relAll', () => ['cond', { op: 'rilisMurah' }]],
+  ['[data-pcit],#citBtn', () => ['citizen']], ['[data-plove]', () => ['love', { kind: 'P' }]], ['#loveBtn', () => ['love', { kind: 'P' }]], ['#loveBtnS', () => ['love', { kind: 'S' }]],
+  ['[data-preg],[data-reg]', () => ['register']], ['[data-edit],[data-sedit]', () => ['attr']], ['[data-con]', () => ['contract']],
+  ['[data-sq]', e => e.dataset.sq === 'fm' ? null : [e.dataset.sq === 'push' ? 'staffPush' : 'staffMax']],
+  ['#knowBtn', () => ['know']], ['#boardBtn', () => ['board']], ['#repBtn', () => ['rep']], ['[data-fin],[data-fset],[data-fadd]', () => ['finance']],
+  ['[data-ul]', () => ['unlock']], ['#bpOn', () => ['boardAgree']], ['#cbGo,#cbBtn', () => ['comeback']], ['#dsGo,#dsBtn', () => ['destroy']],
+];
+const LOCK_SEL = LOCK_MAP.map(x => x[0]).join(',');
+function lockedAction(el) {
+  for (const [sel, f] of LOCK_MAP) if (el.matches(sel)) { const a = f(el); if (!a) return null; return canCheat(a[0], a[1] || {}) ? null : a[0]; }
+  return null;
+}
+function applyModeLock(root = document) {
+  if (!MODE || !MODE.known || modeId() === 'sandbox') return;
+  root.querySelectorAll(LOCK_SEL).forEach(el => { if (el.closest('.mode-bg')) return; const l = lockedAction(el); el.classList.toggle('mode-locked', !!l); if (l) el.title = '🔒 ' + modeDeny(); });
+}
+document.addEventListener('click', e => {
+  if (!MODE || !MODE.known || modeId() === 'sandbox') return;
+  const el = e.target.closest && e.target.closest(LOCK_SEL); if (!el || el.closest('.mode-bg')) return;
+  if (lockedAction(el)) { e.preventDefault(); e.stopImmediatePropagation(); toast('🔒 ' + modeDeny(), 'info'); }
+}, true);
+document.addEventListener('change', e => { const el = e.target; if (!MODE || !MODE.known || modeId() === 'sandbox' || !el.matches || !el.matches('[data-ul],#bpOn')) return; if (lockedAction(el)) { e.stopImmediatePropagation(); el.checked = !el.checked; toast('🔒 ' + modeDeny(), 'info'); } }, true);
+new MutationObserver(() => { clearTimeout(applyModeLock.t); applyModeLock.t = setTimeout(() => applyModeLock(), 60); }).observe(document.documentElement, { childList: true, subtree: true });
+function modeLockPage(page) {
+  page.innerHTML = `<div class="empty" style="padding:40px"><div style="font-size:52px">🏆</div><h2>Pusat Cheat terkunci</h2><p>${modeId() ? `Save ini memakai <b>Mode ${esc(modeName())}</b>: semua cheat Asisten dan pensil editor FM dimatikan, dikunci sampai save ini selesai.` : 'Pilih Mode Karier untuk save ini dulu. <button class="btn primary sm" onclick="modeChooser()">Pilih mode</button>'}</p><p class="muted">Yang tetap bisa: scouting, database, susunan terbaik, latihan, laporan pemandu, target transfer, staf. Riwayat cheat lama tetap bisa dibatalkan di bawah.</p><div id="lkHist" style="max-width:640px;margin:16px auto 0;text-align:left"></div></div>`;
+  api('/api/cheat/history').then(h => {
+    const el = $('#lkHist'); if (!el || !h.length) return;
+    el.innerHTML = `<div class="card"><h3>↩️ Riwayat cheat (batalkan)</h3>${histHtml(h)}</div>`;
+    el.querySelectorAll('[data-undo]').forEach(b => b.onclick = async () => { if (!(await ask({ icon: '↩️', title: 'Batalkan perubahan ini?', body: 'Nilai di FM27 akan dikembalikan seperti sebelum perubahan.', ok: 'Ya, kembalikan' }))) return; try { const r = await post('/api/cheat/undo', { id: Number(b.dataset.undo) }); toast(`↩️ ${r.ok} nilai dikembalikan`); } catch (e) { toast('Gagal: ' + e.message); } });
+  }).catch(() => { });
+}
+
 // ---------- Status bar bawah (gaya Teknik Oda): klik = muat ulang data ----------
 function renderStatbar() {
   const el = $('#statbar'); if (!el || !STATUS) return;
@@ -294,6 +380,7 @@ function renderStatbar() {
 }
 const fmtDM = d => { const t = new Date(d + 'T00:00:00'); return isNaN(t) ? d : t.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }); };
 async function youthPrompt(y) {
+  if (modeId() !== 'sandbox') return;
   const c = await api('/api/youth').catch(() => ({}));
   const bg = document.createElement('div'); bg.className = 'modal-bg';
   bg.innerHTML = `<div class="modal" role="dialog"><div class="mi">⚽</div><h2>${y.phase === 'berlangsung' ? 'Youth intake sedang berlangsung' : 'Youth intake ' + (y.daysToStart <= 1 ? 'besok' : 'dalam ' + y.daysToStart + ' hari')}</h2>
@@ -310,10 +397,14 @@ async function reload() { await api('/api/reload'); await refreshStatus(); route
 window.launch = launch; window.reload = reload;
 
 // ---------- Tabel pemain generik ----------
+// Puncak realistis tanpa cheat (lib/perkembangan.js)
+const PK_TONE = { good: 'good', mid: 'warn', bad: 'bad' };
+const peakCell = p => p.peak == null ? '<td class="muted">—</td>' : `<td class="num" title="${esc((p.peakLbl || '') + (p.peakTag ? ' · ' + p.peakTag : ''))}"><span class="badge ${PK_TONE[p.peakTone] || 'ok'}">${p.peak}</span>${p.peakTag ? ` <small class="pk-tag">${esc(p.peakTag)}</small>` : ''}</td>`;
+window.peakCell = peakCell;
 function playerTable(rows, opts = {}) {
   const cols = opts.cols || ['name', 'pos', 'age', 'capa', 'rating', 'pers', 'value', 'wage', 'exp'];
-  const H = { name: 'Pemain', pos: 'Posisi', age: 'Usia', capa: 'CA / PA', rating: 'Rating', pers: 'Kepribadian', value: 'Nilai', wage: 'Gaji', exp: 'Kontrak', club: 'Klub', role: 'Skor Peran', gap: 'Ruang Tumbuh', sim: 'Kemiripan', join: 'Mau Gabung?' };
-  const sortKey = { age: 'age', capa: 'ca', rating: 'rating', value: 'value', wage: 'wage', exp: 'exp', gap: 'gap', name: 'name', join: 'join' };
+  const H = { name: 'Pemain', pos: 'Posisi', age: 'Usia', capa: 'CA / PA', rating: 'Rating', pers: 'Kepribadian', value: 'Nilai', wage: 'Gaji', exp: 'Kontrak', club: 'Klub', role: 'Skor Peran', gap: 'Ruang Tumbuh', sim: 'Kemiripan', join: 'Mau Gabung?', peak: 'Puncak Realistis' };
+  const sortKey = { age: 'age', capa: 'ca', rating: 'rating', value: 'value', wage: 'wage', exp: 'exp', gap: 'gap', name: 'name', join: 'join', peak: 'peak' };
   const C = {
     name: p => `<td><div class="pname">${ava(p.name, 0, p.id)}<div><b${p.noName ? ' class="muted" title="Pemain buatan FM saat karier dimulai — namanya tidak terbaca oleh Teknik Oda. Tekan ▶ untuk melihat namanya di FM."' : ''}>${esc(p.name)}</b><small>${logo(p.clubId)}${esc(p.club)} · ${esc(p.nat)}</small></div>${fmBtn(p.id, 'P', p.name)}</div></td>`,
     pos: p => `<td><span class="badge pos">${esc(p.pos)}</span></td>`,
@@ -328,6 +419,7 @@ function playerTable(rows, opts = {}) {
     role: p => `<td><span class="score ${sCls(p.roleScore)}">${p.roleScore.toFixed(1)}</span></td>`,
     gap: p => `<td class="num"><b style="color:var(--brand)">+${p.pa - p.ca}</b></td>`,
     sim: p => `<td class="num">${p.sim}%</td>`,
+    peak: peakCell,
     join: p => p.join == null ? '<td class="muted">—</td>' : `<td title="${esc('Perkiraan ' + p.join + '/100' + (p.joinWhy ? ': ' + p.joinWhy : ''))}"><span class="badge ${p.join >= 70 ? 'good' : p.join >= 50 ? 'ok' : p.join >= 30 ? 'warn' : 'bad'}">${p.join >= 70 ? 'Sangat mungkin' : p.join >= 50 ? 'Mungkin' : p.join >= 30 ? 'Sulit' : 'Hampir mustahil'}</span> <small class="muted">${p.join}</small></td>`,
   };
   if (!rows.length) return `<div class="empty" style="padding:36px"><div style="font-size:34px">🔍</div><b style="color:var(--ink)">Tidak ada pemain yang cocok</b><p style="margin:6px 0 0">Coba longgarkan filter, misalnya batas usia atau nilai.</p></div>`;
@@ -499,7 +591,7 @@ async function pAkademi(page) {
 }
 
 // ---------- Scouting (gaya Genie Scout) ----------
-const PRESETS = [['', 'Semua'], ['mau', '🤝 Mau Gabung'], ['wonderkid', '⭐ Wonderkid'], ['permata', '💎 Permata Tersembunyi'], ['murah', '💰 Murah Berkualitas'], ['gratis', '🆓 Kontrak Habis / Bebas'], ['siap', '🏆 Siap Pakai'], ['dijual', '🏷 Dijual / Dipinjamkan'], ['mental', '🧠 Mental Juara'], ['kaca', '🩹 Rawan Cedera']];
+const PRESETS = [['', 'Semua'], ['mau', '🤝 Mau Gabung'], ['wonderkid', '⭐ Wonderkid'], ['permata', '💎 Permata Tersembunyi'], ['murah', '💰 Murah Berkualitas'], ['gratis', '🆓 Kontrak Habis / Bebas'], ['siap', '🏆 Siap Pakai'], ['dijual', '🏷 Dijual / Dipinjamkan'], ['mental', '🧠 Mental Juara'], ['cepatpa', '🚀 Cepat ke PA'], ['semu', '⚠️ PA Menipu'], ['kaca', '🩹 Rawan Cedera']];
 const POS = [['', 'Semua posisi'], ['GK', 'Kiper'], ['DC', 'Bek Tengah'], ['FB', 'Bek Sayap'], ['WB', 'Wing Back'], ['DM', 'Gel. Bertahan'], ['MC', 'Gel. Tengah'], ['WM', 'Gel. Sayap'], ['AMC', 'Gel. Serang'], ['W', 'Penyerang Sayap'], ['ST', 'Penyerang']];
 async function pScout(page) {
   const qs = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -527,7 +619,7 @@ async function pScout(page) {
     const p = new URLSearchParams(Object.entries(st).filter(([, v]) => v !== '' && v != null));
     const d = await apiT('/api/search?limit=60&' + p);
     $('#cnt').innerHTML = `${d.total.toLocaleString('id')} pemain <small>menampilkan ${d.total ? st.offset + 1 : 0}–${Math.min(st.offset + 60, d.total)}</small>`;
-    $('#res').innerHTML = playerTable(d.rows, { cols: ['name', 'pos', 'age', 'capa', 'rating', 'join', 'value', 'wage', 'exp'], sort: st.sort || 'rating', dir: st.dir });
+    $('#res').innerHTML = playerTable(d.rows, { cols: ['name', 'pos', 'age', 'capa', 'peak', 'rating', 'join', 'value', 'wage', 'exp'], sort: st.sort || 'rating', dir: st.dir });
     $('#res').querySelectorAll('th[data-sort]').forEach(th => th.onclick = () => { const s = th.dataset.sort; if (!s) return; st.dir = st.sort === s && st.dir === 'desc' ? 'asc' : 'desc'; st.sort = s; st.offset = 0; run(); });
     $('#prev').disabled = st.offset === 0; $('#next').disabled = st.offset + 60 >= d.total;
   };
@@ -773,7 +865,8 @@ const PITCH_POS = [['ST', 50, 10], ['AML', 15, 26], ['AMC', 50, 28], ['AMR', 85,
 const POS_GROUP = { GK: 'GK', DC: 'DC', DL: 'FB', DR: 'FB', WBL: 'WB', WBR: 'WB', DM: 'DM', MC: 'MC', ML: 'WM', MR: 'WM', AMC: 'AMC', AML: 'W', AMR: 'W', ST: 'ST' };
 const starsAb = v => { const n = Math.max(0.5, Math.min(5, Math.round((v / 200) * 10) / 2)); return stars(n); };
 
-// Proyeksi "Lihat di PA" (ala Genie Scout): atribut diskalakan sebanding CA->PA, sama dengan cheat Set CA (+atribut)
+// Proyeksi "Lihat di PA": dihitung server (lib/proyeksi.js) dari profil pemain nyata di posisi yang sama pada CA sekarang vs PA.
+// paProject lama (skala sebanding CA->PA) hanya cadangan bila server tidak mengirim paProj.
 // Centang 'Tetap aktif': mode PA terbawa ke pemain lain (disimpan di browser)
 const paKeep = () => localStorage.getItem('asisten.paKeep') === '1';
 const PA_GK_KEEP = ['Anticipation', 'Decisions', 'Positioning', 'Concentration', 'Composure', 'Agility', 'FirstTouch', 'Passing', 'Acceleration', 'JumpingReach', 'Bravery'];
@@ -795,6 +888,36 @@ function fmCol(title, keys, raw, hl, base) {
     if (base) { const d = v - (base[k] ?? v); return `<div class="fm-attr ${h}"><span>${esc(LBL[k] || k)}</span><span class="pa-v">${d > 0 ? `<i class="pa-d">+${d}</i>` : ''}<b class="${aCls(v)}" title="Saat ini ${base[k]}">${v}</b></span></div>`; }
     return `<div class="fm-attr ${h}"><span>${esc(LBL[k] || k)}</span><b class="${aCls(v)} edit" data-edit="${k}" title="Klik untuk ubah di FM27">${v}</b></div>`;
   }).join('')}</div>`;
+}
+// Kartu "Perkembangan tanpa cheat": puncak realistis, skenario main rutin, penghambat & saran
+// Kartu "Pemahaman Taktik": data Effectiveness FM + kecepatan belajar + saran latihan & peran
+function tacCard(p) {
+  const t = p.taktik; if (!t) return '';
+  const bar = (l, v, hint) => v == null ? '' : `<div class="tc-row" title="${esc(hint || '')}"><span>${l}</span><i class="tc-bar"><b style="width:${Math.max(3, v)}%" class="${v >= 70 ? 'g' : v >= 50 ? 'm' : 'r'}"></b></i><em>${v}%</em></div>`;
+  const roles = (p.roles || []).filter(r => r.natural).slice(0, 3).map(r => `<span class="badge ok" title="${esc(r.en)}">${esc(r.name)} ${Math.round(r.score)}</span>`).join(' ');
+  const B = t.belajar || {}; const bTone = B.label === 'cepat' ? 'good' : B.label === 'sedang' ? 'ok' : 'warn';
+  return `<div class="card tac-card"><h4>Pemahaman Taktik</h4>
+    ${t.ada ? `<p class="muted tc-s">${esc(t.taktikNama || '')} · ${esc(t.gaya || '')}${t.dalamTaktik ? '' : ' · <b>belum masuk susunan taktik</b>'}</p>
+    ${t.saya ? bar('Pemahaman', t.saya.anlayis, 'Seberapa paham ia dengan taktik ini (data FM)') + bar('Buy-in', t.saya.benimseme, 'Seberapa yakin ia dengan gaya main') + bar('Cocok peran', t.saya.rolUyumu, 'Kecocokan atribut dengan perannya di taktik') : ''}
+    <p class="tc-s">Tim: pemahaman <b>${t.tim.anlayis}%</b> · buy-in <b>${t.tim.benimseme}%</b> · kompleksitas <b>${t.tim.kompleks}</b></p>` : '<p class="muted tc-s">Data taktik belum terbaca dari Teknik Oda.</p>'}
+    <p class="tc-s">Kecepatan belajar: <span class="badge ${bTone}">${esc(B.label || '?')}</span> <small class="muted">rata-rata ${B.skor}${B.lemah && B.lemah.length ? ' · lemah: ' + esc(B.lemah.join(', ')) : ''}${B.kuat && B.kuat.length ? ' · kuat: ' + esc(B.kuat.join(', ')) : ''}</small></p>
+    ${roles ? `<p class="tc-s">Peran paling cocok: ${roles}</p>` : ''}
+    ${(t.saran || []).length ? `<ul class="gc-ul">${t.saran.map(x => `<li>👉 ${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${t.ada && t.areas && t.areas.length ? `<details class="tc-d"><summary>Area taktik tim (laga · latihan)</summary>${t.areas.map(x => bar(x.nama, x.deger, 'laga ' + x.mac + ' · latihan ' + x.latihan + ' · sesi FM: ' + x.sesi)).join('')}</details>` : ''}
+    <small class="muted">Latih peran individu sesuai perannya di taktik, jangan sering ganti formasi, dan pakai program Tactical Understanding di minggu satu laga.</small></div>`;
+}
+function growCard(p) {
+  const g = p.growth; if (!g || !p.pa) return '';
+  const T = { good: 'good', mid: 'warn', bad: 'bad' }[g.tone] || 'ok';
+  const li = (arr, ico) => arr.map(t => `<li>${ico} ${esc(t)}</li>`).join('');
+  return `<div class="card grow-card"><h4>Perkembangan Tanpa Cheat</h4>
+    <div class="gc-top"><div><small class="muted">Puncak realistis</small><b class="gc-n">${g.peak}</b><small class="muted">kisaran ${g.lo}–${g.hi} · PA ${p.pa}</small></div>${g.tag ? `<span class="badge ${g.tag === 'Wonderkid sejati' ? 'good' : g.tag === 'Wonderkid' ? 'ok' : 'bad'}">${esc(g.tag)}</span>` : ''}</div>
+    <p class="gc-l"><span class="badge ${T}">${esc(g.label)}</span></p>
+    ${g.ideal ? `<p class="gc-s">Kalau main rutin sebagai starter (mis. dipinjamkan) dan kepribadian membaik: <b>±CA ${g.ideal}</b></p>` : ''}
+    <p class="muted gc-s">Situasi sekarang: ${esc(g.menit)} · faktor perkembangan ×${g.f}</p>
+    ${g.why.length ? `<ul class="gc-ul">${li(g.why, '⛔')}</ul>` : ''}${g.plus.length ? `<ul class="gc-ul">${li(g.plus, '✅')}</ul>` : ''}
+    ${g.saran.length ? `<div class="gc-sar"><b>Saran:</b><ul class="gc-ul">${li(g.saran, '👉')}</ul></div>` : ''}
+    <small class="muted">Perkiraan dari usia, kepribadian, kebugaran, menit bermain & klub. Bukan rumus pasti FM.</small></div>`;
 }
 function posMap(p) {
   const nat = new Set(p.posArr || []);
@@ -896,7 +1019,7 @@ async function openPlayer(id) {
       const rk = p.roleKeys[role] || { key: [], imp: [] };
       const hidden = [...p.personality.map(a => ({ label: a.label, v: a.v, inv: a.k === 'controversy' })), ...p.attrs.hidden.map(a => ({ label: a.label, v: a.v, inv: ['InjuryProneness', 'Dirtiness'].includes(a.k) }))];
       const roles = [...p.roles].sort((a, b) => (b.natural - a.natural) || (b.score - a.score)).slice(0, 7);
-      const proj = paProject(p.raw, p.ca, p.pa, isGK); const pv = paView && proj; const A = pv ? proj : p.raw; const B = pv ? p.raw : null;
+      const proj = (p.paProj || paProject(p.raw, p.ca, p.pa, isGK)); const pv = paView && proj; const A = pv ? proj : p.raw; const B = pv ? p.raw : null;
       return `<div class="pro-grid">
         <div class="pro-left">
           <div class="card"><h4>Posisi <small>${esc(p.pos)}</small></h4>${posMap(p)}</div>
@@ -904,16 +1027,18 @@ async function openPlayer(id) {
             <div class="pm-leg" style="margin-top:10px"><span><i class="hl key"></i>Kunci</span><span><i class="hl imp"></i>Penting</span></div></div>
         </div>
         <div class="card pro-attrs${pv ? ' pa-on' : ''}">${paBar(proj)}<div class="fm-attrs">${isGK ? fmCol('Kiper', FM_ORDER.goalkeeping, A, rk, B) : fmCol('Teknik', FM_ORDER.technical, A, rk, B)}${fmCol('Mental', FM_ORDER.mental, A, rk, B)}${fmCol('Fisik', FM_ORDER.physical, A, rk, B)}</div>
-          <div class="attr-legend"><b class="a6">18–20</b><b class="a5">15–17</b><b class="a4">12–14</b><b class="a3">9–11</b><b class="a2">6–8</b><b class="a1">1–5</b><span>${pv ? '· perkiraan atribut saat CA mencapai PA (bukan nilai pasti dari FM)' : '· klik angka untuk mengubah di FM27'}</span></div></div>
+          <div class="attr-legend"><b class="a6">18–20</b><b class="a5">15–17</b><b class="a4">12–14</b><b class="a3">9–11</b><b class="a2">6–8</b><b class="a1">1–5</b><span>${pv ? '· perkiraan saat CA mencapai PA, dari rata-rata pemain nyata di posisi yang sama (bukan nilai pasti FM)' : '· klik angka untuk mengubah di FM27'}</span></div></div>
         <div class="pro-right">
           <div class="card"><h4>Grafik Atribut${pv ? paLg() : ''}</h4>${fmRadar(A, isGK, B)}</div>
           <div class="card"><h4>Info</h4><div class="kv"><span>Tinggi</span><b>${p.height || '?'} cm</b></div><div class="kv"><span>Kaki</span><b>${foot}</b></div><div class="kv"><span>Kepribadian</span><b>${esc(p.pers || '—')}</b></div><div class="kv"><span>Reputasi dunia</span><b>${p.worldRep ?? '—'}</b></div>${p.dob ? `<div class="kv"><span>Lahir</span><b>${esc(p.dob)}</b></div>` : ''}</div>
+          ${growCard(p)}
+          ${tacCard(p)}
           <details class="card hid"><summary><h4>Atribut Tersembunyi</h4></summary><div class="fm-hidden">${hidden.map(h => `<div class="fm-attr"><span>${esc(h.label)}</span><b class="${aCls(h.inv ? 21 - h.v : h.v)}">${h.v ?? '—'}</b></div>`).join('')}</div></details>
         </div>
       </div>${status()}`;
     }
     if (tab === 'cheat') return `<div class="grid g2"><div class="card"><h3>🚀 Push CA → PA <small>CA ${p.ca} → PA ${p.pa}</small></h3><div class="stage-row">${STAGE_BTNS.map(([k, n, pct], i) => `<button class="stage s${i}" data-pstage="${k}"><b>${n}</b><small>${pct}</small></button>`).join('')}</div><label class="chk"><input type="checkbox" id="pWith" checked> Naikkan atribut juga</label></div><div class="card"><h3>Aksi Cepat</h3><div class="row-flex"><button class="btn" data-pq="pa">PA → 200</button><button class="btn" data-pq="hidden">Tersembunyi terbaik</button><button class="btn" data-pq="pers">Kepribadian teladan</button><button class="btn" data-pq="perpanjang">Kontrak +5 th</button><button class="btn" data-pq="gaji">Gaji −50%</button><button class="btn" data-pc="cedera">Pulihkan cedera</button><button class="btn" data-pc="ban">Hapus larangan</button><button class="btn" data-pc="bahagia">Bikin bahagia</button><button class="btn" data-pcit="1" title="Kewarganegaraan kedua negara liga klub Anda (Inggris untuk Premier League) — tidak perlu izin kerja & tidak dihitung non-UE">🛂 Lolos izin kerja & non-UE</button><button class="btn" data-pc="klausul">Hapus klausul rilis</button><button class="btn" data-pc="trait">Hapus trait</button><button class="btn" data-preg="8,19,0">Daftarkan ke semua kompetisi</button><button class="btn" data-plove="1">❤️ Suka pada saya</button><button class="btn" data-prel="1">🤝 Klausul rilis ${money(relFeeGet())}</button></div><p class="muted" style="font-size:12.5px;margin:12px 0 0">Tip: di tab Ringkasan, klik angka atribut mana pun untuk mengubahnya langsung.</p></div></div>`;
-    if (tab === 'analisis') { const proj = paProject(p.raw, p.ca, p.pa, isGK); const pv = paView && proj; return `<div class="grid g2"><div class="card">${paBar(proj)}<h3>Grafik Atribut${pv ? paLg() : ''}</h3>${pv ? fmRadar(proj, isGK, p.raw) : fmRadar(p.raw, isGK)}</div>
+    if (tab === 'analisis') { const proj = (p.paProj || paProject(p.raw, p.ca, p.pa, isGK)); const pv = paView && proj; return `<div class="grid g2"><div class="card">${paBar(proj)}<h3>Grafik Atribut${pv ? paLg() : ''}</h3>${pv ? fmRadar(proj, isGK, p.raw) : fmRadar(p.raw, isGK)}</div>
       <div class="card"><h3>Standar ${esc(p.assess?.posName || '')}</h3><p style="margin:0 0 10px">Level saat ini: <b>${esc(p.assess?.tier || '—')}</b></p>
       ${p.assess && p.assess.gaps.length ? `<p class="muted" style="margin:0 0 8px">Agar kelas dunia, atribut kunci ini perlu mencapai 16:</p>${p.assess.gaps.map(g => `<div class="fm-attr"><span>${esc(g.label)}</span><b class="${aCls(g.v)}">${g.v} → ${g.need}</b></div>`).join('')}` : '<div class="advice">Semua atribut kunci sudah di level kelas dunia.</div>'}
       <a class="btn sm" style="margin-top:12px" href="#panduan?pos=${p.bp}">Lihat panduan posisi →</a></div></div>
@@ -1066,6 +1191,65 @@ $('#scrim').onclick = () => hideDrawer();
 let LISTS = null;
 // Terapkan fokus latihan ke FM. Bila plugin belum punya "contoh" event ganti-fokus di sesi FM ini, pengguna diminta
 // mengganti fokus satu pemain di FM; Asisten menunggu sampai contoh itu tertangkap lalu melanjutkan otomatis.
+async function applyProgramFM(starts) {
+  let r = await post('/api/latihan/terapkan-program', { starts });
+  if (r.ok || !r.needTemplate) return r;
+  const ov = document.createElement('div'); ov.className = 'modal-bg'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999';
+  ov.innerHTML = '<div class="card" style="max-width:540px;padding:22px 24px"><h3 style="margin-top:0">📅 Satu langkah di FM dulu</h3><p style="line-height:1.6">Setiap kali FM dibuka, Asisten perlu melihat <b>satu kali</b> cara FM memilih program latihan mingguan.</p><ol style="line-height:1.8;margin:0 0 12px 18px"><li>Di FM buka <b>Latihan → Jadwal</b> milik <b>Tim Utama</b> (bukan U21/U18).</li><li>Pilih program untuk <b>minggu mana saja</b> (boleh program yang sama), lalu <b>Konfirmasi</b>.</li><li>Kembali ke sini — Asisten lanjut sendiri.</li></ol><p class="muted" id="apWait" style="margin:0 0 14px">⏳ Menunggu FM…</p><button class="btn" id="apCancel">Batal</button></div>';
+  document.body.appendChild(ov); let stop = false; ov.querySelector('#apCancel').onclick = () => { stop = true; };
+  const t0 = Date.now();
+  try {
+    while (!stop && Date.now() - t0 < 300000) {
+      await new Promise(z => setTimeout(z, 2500)); if (stop) break;
+      let c; try { c = await api('/api/latihan/program-cetakan'); } catch { continue; }
+      if (!c.ok) { ov.querySelector('#apWait').textContent = '⚠️ ' + c.error; continue; }
+      if (c.punya && !c.match) { ov.querySelector('#apWait').textContent = '⚠️ Yang tertangkap jadwal tim lain (U21/U18). Ulangi di jadwal TIM UTAMA.'; continue; }
+      if (c.match) { ov.querySelector('#apWait').textContent = '✓ Tertangkap dari tim utama! Memasang program…'; return await post('/api/latihan/terapkan-program', { starts }); }
+    }
+    return { ok: false, error: stop ? 'Dibatalkan' : 'Waktu habis (5 menit) — coba lagi setelah memilih program satu minggu di FM.' };
+  } finally { ov.remove(); }
+}
+const PR_CAT = { 0: 'pre', 1: 'tak', 2: 'lag', 3: 'mix', 4: 'dev' };
+const PR_FX = [['Pemahaman Taktik', 'Taktik'], ['Risiko Cedera', 'Cedera'], ['Kelelahan', 'Lelah'], ['Ketajaman', 'Tajam'], ['Kebahagiaan', 'Senang']];
+function programHTML(pr) {
+  if (!pr || !pr.ok) return pr && pr.error ? '<div class="card"><p class="muted">Program mingguan: ' + esc(pr.error) + '</p></div>' : '';
+  const te = pr.te;
+  const todo = pr.weeks.filter(w => w.editable && !w.same).length;
+  const card = w => {
+    const done = pr.applied && pr.applied[w.start];
+    const fx = PR_FX.filter(([k]) => w.pick.fx[k] != null).map(([k, l]) => { const v = w.pick.fx[k]; const cl = k === 'Risiko Cedera' || k === 'Kelelahan' || !v ? '' : v > 0 ? 'up' : 'dn'; return '<span class="' + cl + '" title="' + esc(k) + '">' + l + ' ' + (v > 0 ? '+' : '') + v + '</span>'; }).join('');
+    return '<div class="pr-w ' + PR_CAT[w.pick.cat] + (w.same ? ' same' : '') + '">'
+      + '<div class="pr-h"><b>' + esc(w.label) + '</b><span class="pr-n" title="Jumlah laga">' + (w.n ? '⚽'.repeat(Math.min(3, w.n)) : 'tanpa laga') + '</span></div>'
+      + '<div class="pr-g">' + (w.games.length ? w.games.map(g => '<span>' + esc(g.tgl) + ' · ' + esc(g.rakip) + ' <small>' + esc(g.kisa || '') + '</small></span>').join('') : '<span class="muted">—</span>') + '</div>'
+      + '<div class="pr-cat">' + esc(w.pick.catName) + '</div><div class="pr-p">' + esc(w.pick.name) + '</div>'
+      + (fx ? '<div class="pr-fx">' + fx + '</div>' : '')
+      + '<div class="pr-why">' + w.why.map(esc).join('<br>') + '</div>'
+      + '<div class="pr-st">' + (w.same ? '✓ FM sudah memakai program ini' : w.current ? '<b>FM sekarang:</b> ' + esc(w.current.name) : 'Program FM belum terbaca')
+      + (!w.editable ? ' <small class="muted">(minggu berjalan — dikunci FM)</small>' : !w.same ? ' <button class="btn sm" data-prone="' + w.start + '">Pasang minggu ini</button>' : '')
+      + (done && !w.same ? '<br><small class="muted">Dipasang ' + esc(done.at.slice(11, 16)) + ' — tunggu Teknik Oda membaca ulang</small>' : '') + '</div></div>';
+  };
+  return '<div class="card pr-card"><div class="pr-top"><div><h3 style="margin:0">📅 Program Mingguan FM27 <small>satu program per minggu, cara Toby</small></h3>'
+    + '<p class="muted" style="margin:4px 0 0;font-size:12.5px">Dipilih dari jumlah laga, fase pramusim, pemahaman taktik (TE) dan cedera. ' + (pr.source === 'oda' ? 'Kalender & katalog program dibaca dari FM lewat plugin Teknik Oda.' : '⚠️ Kalender FM belum terbaca — buka Teknik Oda → Latihan sekali agar bisa dipasang ke FM.') + '</p></div>'
+    + '<div class="row-flex">' + (te ? '<span class="badge ' + (Math.min(te.ip, te.oop) < 50 ? 'bad' : 'ok') + '" title="Pemahaman taktik (Teknik Oda) per ' + esc(te.tarih) + '">TE ' + te.genel + ' · dengan bola ' + te.ip + ' · tanpa bola ' + te.oop + '</span>' : '') + (pr.inj ? '<span class="badge warn">' + pr.inj + ' cedera</span>' : '')
+    + '</div></div>'
+    + '<div class="pr-warn">⚠️ <b>Eksperimental.</b> Percobaan pertama membuat FM crash di layar jadwal. <b>Simpan game di FM dulu</b>, pasang <b>satu minggu</b>, lalu buka Latihan → Jadwal di FM untuk mengecek.</div>'
+    + '<div class="pr-grid">' + pr.weeks.map(card).join('') + '</div></div>';
+}
+function bindProgram(page, reload) {
+  const go = async (starts, btn) => {
+    if (btn) { btn.disabled = true; btn.textContent = 'Memasang…'; }
+    try {
+      const r = await applyProgramFM(starts);
+      if (!r.ok) toast('Gagal: ' + r.error + (r.failDetail && r.failDetail[0] ? ' · ' + r.failDetail[0].slice(0, 140) : ''));
+      else toast(r.applied ? '✓ Program ' + r.applied + ' minggu dipasang di FM' + (r.failed ? ' · ' + r.failed + ' gagal' : '') + '. Cek di FM: Latihan → Jadwal.' : (r.msg || 'Tidak ada perubahan'), 'ok');
+    } catch (e) { toast('Gagal: ' + e.message); }
+    reload();
+  };
+  page.querySelectorAll('[data-prone]').forEach(b => b.onclick = async () => {
+    if (!await ask({ icon: '⚠️', tone: 'warn', title: 'Pasang program minggu ini ke FM?', ok: 'Sudah disimpan, pasang', body: '<p>Fitur ini <b>eksperimental</b>: percobaan pertama membuat FM crash. <b>Simpan game di FM dulu</b> supaya progres aman.</p><p>Setelah dipasang, buka <b>Latihan → Jadwal</b> di FM untuk mengecek.</p>' })) return;
+    go([b.dataset.prone], b);
+  });
+}
 async function applyFocusFM(payload) {
   let r = await post('/api/latihan/terapkan-individu', payload);
   if (r.ok || !r.needTemplate) return r;
@@ -1403,6 +1587,8 @@ async function pCheat(page) {
   // Tab: setiap kartu aksi = satu tab
   page.querySelectorAll('#actP .card, #actS .card, .grid.g2 > .card').forEach(c => { const h = c.querySelector(':scope > h3'); if (h && !c.dataset.keep) { const full = (h.childNodes[0] ? h.childNodes[0].textContent : h.textContent).replace(/^[^A-Za-z0-9À-ÿ]+/, '').trim(); c.dataset.tab = TAB_SHORT.find(([re]) => re.test(full))?.[1] || secLabel(h); } });
   const fc = $('#finCard'); if (fc) fc.dataset.tab = 'Keuangan Klub';
+  if (modeId() === 'legit') { const ok = new Set((MODE.policy || {}).allTabs || []); page.querySelectorAll('[data-tab]').forEach(c => { if (!ok.has(c.dataset.tab)) c.remove(); }); const hp = page.querySelector('.page-head p'); if (hp) hp.innerHTML = '<b>🏆 Mode Legit</b>: cheat dimatikan. Yang tetap ada hanya pengaman pemain kesayangan (izin kerja, klausul rilis, trait) dan Riwayat.'; }
+  if (modeId() === 'hybrid') { const ok = new Set((MODE.policy || {}).hybridTabs || []); page.querySelectorAll('[data-tab]').forEach(c => { if (!ok.has(c.dataset.tab)) c.remove(); }); const hp = page.querySelector('.page-head p'); if (hp) hp.insertAdjacentHTML('beforeend', ' · <b>⚖️ Mode Hybrid</b>: hanya cheat manajemen yang tidak mengubah performa tim'); }
   const fh = fc && fc.previousElementSibling; if (fh && fh.classList.contains('sec-h')) fh.classList.add('fin-h');
   function markPanels() { $('#actP').toggleAttribute('data-panel-off', S.kind !== 'P'); $('#actS').toggleAttribute('data-panel-off', S.kind !== 'S'); if (fc) fc.toggleAttribute('data-panel-off', S.kind !== 'P'); }
   markPanels();
@@ -1449,14 +1635,17 @@ async function pLatihan(page) {
       ${g.items.length > 5 ? `<button class="lt-more" data-more="${g.id}">${open[g.id] ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${g.items.length})`}</button>` : ''}</div>`;
     };
     page.innerHTML = `${ltTabs('tim')}
-    <div class="page-head"><div><h1>Latihan Mingguan</h1><p>Disusun otomatis dari jadwal laga, kondisi skuad, laporan performa, taktik & kualitas pelatih Anda.</p>
+    <div class="page-head"><div><h1>Latihan Mingguan</h1><p>FM27 memakai satu program latihan per minggu. Asisten memilihkan programnya seperti Toby (Teknik Oda), lalu memasangnya ke FM.</p>
       <div class="lt-head-meta"><span class="badge ok">📅 ${esc(d.week.label)}</span>${d.tactic ? `<span class="badge ok" title="Taktik aktif di FM">♟ ${esc(d.tactic.name)} · ${esc(d.tactic.mentality || '')}</span>` : ''}${d.congested ? '<span class="badge bad">Jadwal padat</span>' : ''}${d.needs && d.needs.mode && d.needs.mode !== 'normal' ? `<span class="badge ${d.needs.mode === 'bagus' ? 'good' : 'bad'}" title="Disesuaikan otomatis dari 5 laga resmi terakhir">${{ perbaikan: '🚨 Mode perbaikan', waspada: '⚠️ Tren menurun', bagus: '🔥 Tim sedang bagus' }[d.needs.mode]} · ${d.needs.form.w}M ${d.needs.form.d}S ${d.needs.form.l}K</span>` : ''}<span class="badge ok" title="Waktu Teknik Oda terakhir membaca FM">Data Teknik Oda ${esc(String(d.updated || '').slice(11, 16))}</span></div></div>
       <div class="row-flex lt-noprint"><select id="ltMet" class="inp" title="Metode penyusunan jadwal"><option value="optimal"${d.metode === 'optimal' ? ' selected' : ''}>🧪 Metode Optimal</option><option value="klasik"${d.metode !== 'optimal' ? ' selected' : ''}>Klasik Asisten</option></select><div class="lt-weeks">${['Minggu ini', 'Minggu depan', '+2 minggu'].map((t, i) => `<button data-w="${i}" class="${i === w ? 'on' : ''}">${t}</button>`).join('')}</div>
-      ${d.fm ? `<button class="btn" id="ltCmp">${cmp ? 'Sembunyikan' : 'Bandingkan'} jadwal FM</button>` : ''}<button class="btn primary" id="ltApplyTim" title="Pasang rencana ke FM lewat plugin Jembatan">✅ Terapkan ke FM</button><button class="btn" id="ltCopy">📋 Salin jadwal</button><button class="btn" id="ltRe">${ic('refresh', 16)} Muat ulang</button></div></div>
+      ${d.fm ? `<button class="btn" id="ltCmp">${cmp ? 'Sembunyikan' : 'Bandingkan'} jadwal FM</button>` : ''}<button class="btn" id="ltApplyTim" title="Pasang Fokus Tambahan individu skuad senior lewat plugin Jembatan">🎯 Fokus individu ke FM</button><button class="btn" id="ltCopy">📋 Salin jadwal</button><button class="btn" id="ltRe">${ic('refresh', 16)} Muat ulang</button></div></div>
     ${d.fixtures.length ? `<div class="lt-fx">${d.fixtures.map(f => `<div class="f" title="${esc(f.turnuva)}"><span class="ha ${f.evde ? '' : 'a'}">${f.evde ? 'K' : 'T'}</span><div><b>${esc(f.rakip)}</b> <small>${esc(f.kisa || '')}</small><br><small>${f.gun} ${f.tgl}</small></div>${f.gap != null ? `<span class="gap ${f.gap <= 3 ? 'tight' : f.gap <= 4 ? 'mid' : ''}" title="Jarak dari laga sebelumnya">+${f.gap} hr</span>` : ''}</div>`).join('')}</div>` : ''}
+    ${programHTML(d.program)}
+    <details class="card lt-old"><summary><b>Detail sesi harian</b> <span class="muted">(rencana sesi 7 hari × 3 — referensi, tidak dipasang ke FM)</span></summary>
     <div class="lt-grid">${d.days.map(day).join('')}</div>
     <div class="lt-legend">${[['Menyerang', 'var(--red)'], ['Penguasaan', 'var(--blue)'], ['Bertahan', 'var(--lt-purple)'], ['Bola Mati', 'var(--gold)'], ['Kebugaran', 'var(--lt-teal)'], ['Pengembangan', 'var(--brand)'], ['Pemulihan', 'var(--lt-grey)']].map(([n, c]) => `<span><i style="--c:${c}"></i>${n}</span>`).join('')}<span>● intensitas sesi</span><span>⚠ pelatih area &lt; 60</span><span>Total beban minggu: <b>${d.load}</b>${d.fm ? ` · FM sekarang: <b>${d.fmLoad}</b>` : ''}</span></div>
     ${d.steps ? `<details class="card lt-steps"><summary><b>🧪 Cara memakai Metode Optimal di FM</b> <span class="muted">(${d.steps.length} langkah, cukup sekali)</span></summary><ol>${d.steps.map(x => `<li><b>${esc(x[0])}</b> — ${esc(x[1])}</li>`).join('')}</ol><p class="muted" style="font-size:12px">Sumber: Zergos (sortitoutsi 78226) & Fm-Match-Lab studi 24b. Nama "Olah Bola Menyerang" = Attacking Ball Work, "Pengondisian Fisik" = Conditioning; nama di FM bahasa Indonesia bisa sedikit berbeda.</p></details>` : ''}
+    </details>
     <div class="lt-cols">
       <div class="card"><h3>Daftar Tindakan <span class="lt-prog">${done} / ${total} selesai</span></h3><p class="muted" style="margin:2px 0 0;font-size:12.5px">Pemain senior · centang setelah Anda atur di FM (tersimpan per minggu).</p>${d.checklist.length ? d.checklist.map(grp).join('') : '<p class="muted">Tidak ada pemain yang perlu perhatian khusus. 👍</p>'}</div>
       <div class="grid" style="align-content:start">
@@ -1466,6 +1655,7 @@ async function pLatihan(page) {
       </div>
     </div>`;
     bindLtTabs(page);
+    bindProgram(page, load);
     page.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { w = Number(b.dataset.w); try { localStorage.setItem('ltWeek', w); } catch { } load(); });
     $('#ltRe').onclick = load;
     $('#ltMet').onchange = async e => { await post('/api/latihan/metode', { metode: e.target.value }); load(); };
@@ -1474,13 +1664,13 @@ async function pLatihan(page) {
     page.querySelectorAll('.lt-ck input').forEach(i => i.onchange = async () => { const k = i.dataset.k; if (i.checked) d.cek[k] = true; else delete d.cek[k]; draw(d); try { await post('/api/latihan/cek', { week: d.week.start, key: k, on: i.checked }); } catch (e) { toast('Gagal menyimpan: ' + e.message); } });
     page.querySelectorAll('.lt-ck .fmq').forEach(b => b.addEventListener('click', e => e.preventDefault()));
     $('#ltApplyTim').onclick = async () => {
-      if (!await ask({ icon: '✅', title: 'Terapkan latihan tim ke FM?', ok: 'Terapkan', body: '<p><b>Sekarang:</b> Fokus Tambahan individu seluruh <b>skuad senior</b> dipasang di FM sesuai rekomendasi (kiper & regen dilewati).</p><p><b>Jadwal mingguan tim:</b> belum bisa dipasang otomatis — Asisten perlu satu rekaman <b>membuat jadwal custom</b> di FM (Latihan → Jadwal → buat baru → isi sesi → simpan). Sampai itu ada, atur sesi minggu ini memakai tombol 📋 Salin jadwal.</p><p class="muted">Simpan game di FM agar permanen.</p>' })) return;
+      if (!await ask({ icon: '✅', title: 'Pasang fokus individu skuad senior ke FM?', ok: 'Terapkan', body: '<p><b>Sekarang:</b> Fokus Tambahan individu seluruh <b>skuad senior</b> dipasang di FM sesuai rekomendasi (kiper & regen dilewati).</p><p><b>Program mingguan tim</b> dipasang lewat tombol ✅ Pasang di kartu Program Mingguan.</p><p class="muted">Simpan game di FM agar permanen.</p>' })) return;
       const btn = $('#ltApplyTim'); btn.disabled = true; btn.textContent = 'Menerapkan…';
       try {
         const r = await applyFocusFM({ team: 'senior' });
-        if (!r.ok) toast('Gagal: ' + r.error); else toast(`✓ Fokus ${r.applied} pemain senior diterapkan ke FM${r.failed ? ` · ${r.failed} gagal` : ''} · jadwal tim: menunggu rekaman jadwal custom`);
+        if (!r.ok) toast('Gagal: ' + r.error); else toast(`✓ Fokus ${r.applied} pemain senior diterapkan ke FM${r.failed ? ` · ${r.failed} gagal` : ''} `);
       } catch (e) { toast('Gagal: ' + e.message); }
-      btn.disabled = false; btn.textContent = '✅ Terapkan ke FM';
+      btn.disabled = false; btn.textContent = '🎯 Fokus individu ke FM';
     };
     $('#ltCopy').onclick = async () => {
       const txt = `Jadwal latihan ${d.week.label} — Asisten FM27\n` + d.days.map(x => `${x.gun} ${x.tgl} [${x.label}]: ${x.sessions.map(s => s.name).join(' | ')}`).join('\n');
@@ -1599,15 +1789,32 @@ window.addEventListener('hashchange', () => { hideDrawer(true); route(); });
   setInterval(async () => { await refreshStatus(); if (STATUS.loadedAt && STATUS.loadedAt !== lastLoaded) { lastLoaded = STATUS.loadedAt; toast('Data save terbaru dimuat'); if (!$('#drawer').classList.contains('show')) route(); } }, 20000);
 })();
 
-// ---------- Tema terang / gelap ----------
+// ---------- Tema: mode terang/gelap + pilihan warna ----------
+const PALETS = [['hijau', 'Hijau Lapangan', '#08955c', '#b8f230'], ['biru', 'Biru Stadion', '#1d5fe0', '#5ee1ff'], ['merah', 'Merah Derby', '#cf1f3a', '#ffd23f'], ['emas', 'Emas Juara', '#a8780a', '#ffe27a'], ['ungu', 'Ungu Malam', '#7a3ae6', '#f5a8ff'], ['oranye', 'Oranye Senja', '#e2560c', '#fde047']];
 (() => {
   const btn = document.getElementById('themeTg'); if (!btn) return;
-  btn.onclick = () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    try { localStorage.setItem('tema', next); } catch (e) { }
-    toast(next === 'dark' ? '🌙 Tema malam (gelap)' : '☀️ Tema siang (terang)', 'info');
+  const R = document.documentElement; let menu = null;
+  const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+  const outside = e => { if (menu && !menu.contains(e.target) && !btn.contains(e.target)) close(); };
+  const close = () => { if (menu) { menu.remove(); menu = null; document.removeEventListener('mousedown', outside, true); } };
+  const draw = () => {
+    const mode = R.dataset.theme, pal = R.dataset.palet || 'hijau';
+    menu.innerHTML = '<h5>Mode</h5><div class="tm-mode">'
+      + '<button data-mode="light" class="' + (mode !== 'dark' ? 'on' : '') + '">☀️ Terang</button>'
+      + '<button data-mode="dark" class="' + (mode === 'dark' ? 'on' : '') + '">🌙 Gelap</button></div>'
+      + '<h5>Warna</h5><div class="tm-pal">'
+      + PALETS.map(([k, n, c1, c2]) => '<button data-pal="' + k + '" class="' + (k === pal ? 'on' : '') + '"><span class="sw" style="background:linear-gradient(135deg,' + c1 + ' 55%,' + c2 + ' 55%)"></span>' + n + (k === pal ? '<span class="ck">✓</span>' : '') + '</button>').join('')
+      + '</div>';
+    menu.querySelectorAll('[data-mode]').forEach(x => x.onclick = () => { R.dataset.theme = x.dataset.mode; save('tema', x.dataset.mode); draw(); });
+    menu.querySelectorAll('[data-pal]').forEach(x => x.onclick = () => { R.dataset.palet = x.dataset.pal; save('palet', x.dataset.pal); draw(); });
   };
+  btn.onclick = () => {
+    if (menu) return close();
+    menu = document.createElement('div'); menu.className = 'theme-menu'; document.body.appendChild(menu); draw();
+    const r = btn.getBoundingClientRect(); menu.style.top = (r.bottom + 8) + 'px'; menu.style.left = Math.max(8, r.right - menu.offsetWidth) + 'px';
+    document.addEventListener('mousedown', outside, true);
+  };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 })();
 
 // ---------- Editor CA / PA di profil ----------

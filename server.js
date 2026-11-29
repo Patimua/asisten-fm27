@@ -7,6 +7,12 @@ const { spawn, execFile } = require('child_process');
 const E = require('./lib/engine');
 const GD = require('./lib/guide');
 const LT = require('./lib/latihan');
+const PR = require('./lib/program');
+const MD = require('./lib/mode');
+const PJ = require('./lib/proyeksi');
+const PK = require('./lib/perkembangan');
+const PT = require('./lib/pahamtaktik');
+let PR_BUSY = false; const PR_SENT = new Map(); // pengaman: satu minggu per kirim, tidak kirim ulang minggu yang sama < 3 menit
 const KT = require('./lib/kantor');
 const ID = require('./lib/individu');
 
@@ -278,6 +284,7 @@ function lite(p) {
     listed: p.listed, loanListed: p.loanListed, foot: p.foot, height: p.height, teamType: p.teamType,
     clubId: DB.meta && DB.meta.clubIds ? DB.meta.clubIds[p.club] : null,
     inj: (p.attrs || {}).InjuryProneness, cons: (p.attrs || {}).Consistency,
+    ...(() => { const g = growth(p); return g ? { peak: g.peak, peakTag: g.tag, peakTone: g.tone, peakLbl: g.label } : {}; })(),
     ...(p.club !== myClub() ? (() => { const j = joinEst(p, true); return { join: j.score, joinWhy: j.why.join(' · ') }; })() : {}),
   };
 }
@@ -296,6 +303,21 @@ function clubReps() {
   }
   CLUB_REP = { key: DB.mtime, map: { ...other, ...sen } };
   return CLUB_REP.map;
+}
+// Perkembangan tanpa cheat (lib/perkembangan.js): konteks peringkat skuad & reputasi klub, di-cache per muat data
+let GROW_C = { key: null, rank: null };
+function growRank() {
+  if (GROW_C.key === DB.mtime) return GROW_C.rank;
+  const by = {}; for (const p of DB.players) if (p.club && !p.teamType) (by[p.club] = by[p.club] || []).push(p);
+  const rank = new Map(); for (const l of Object.values(by)) l.sort((a, b) => b.ca - a.ca).forEach((p, i) => rank.set(p.id, i + 1));
+  GROW_C = { key: DB.mtime, rank }; return rank;
+}
+const GROW_MEMO = new Map(); let GROW_MEMO_KEY = null;
+function growth(p) {
+  if (GROW_MEMO_KEY !== DB.mtime) { GROW_MEMO.clear(); GROW_MEMO_KEY = DB.mtime; }
+  let g = GROW_MEMO.get(p.id); if (g) return g;
+  try { g = PK.analyze(p, { rank: growRank().get(p.id), youth: !!p.teamType, clubRep: (clubReps()[p.club] || 0) }); } catch { g = null; }
+  GROW_MEMO.set(p.id, g); return g;
 }
 function myRep() {
   const club = myClub(), key = club + '|' + DB.mtime;
@@ -339,6 +361,8 @@ function presetFilter(preset) {
     case 'dijual': return p => p.listed || p.loanListed;
     case 'mental': return p => (p.attrs || {}).Determination >= 16 && p.professionalism >= 15 && p.ambition >= 14;
     case 'kaca': return p => (p.attrs || {}).InjuryProneness >= 15;
+    case 'cepatpa': return p => p.pa - p.ca >= 15 && (growth(p) || {}).peak >= p.pa - 5; // realistis tembus PA tanpa cheat
+    case 'semu': return p => p.age <= 24 && p.pa >= 140 && p.pa - ((growth(p) || {}).peak || p.pa) >= 30; // PA tinggi tapi mentok jauh di bawahnya
     default: return null;
   }
 }
@@ -374,7 +398,7 @@ function search(q) {
   const dir = q.dir === 'asc' ? 1 : -1;
   const key = {
     rating: p => p._bpr, ca: p => p.ca, pa: p => p.pa, age: p => p.age, value: p => p.value || 0, wage: p => p.wage || 0,
-    gap: p => p._gap, name: p => p.name, exp: p => (p._exp === null ? 999 : p._exp), valueRatio: p => p.ca / Math.max(1, Math.log10((p.value || 1) + 10)),
+    gap: p => p._gap, name: p => p.name, peak: p => (growth(p) || {}).peak || p.ca, peakGain: p => ((growth(p) || {}).peak || p.ca) - p.ca, exp: p => (p._exp === null ? 999 : p._exp), valueRatio: p => p.ca / Math.max(1, Math.log10((p.value || 1) + 10)),
   }[sort] || (sort && sort.startsWith('a.') ? (p => (p.attrs || {})[sort.slice(2)] || 0) : ['ambition', 'professionalism', 'loyalty', 'pressure', 'sportsmanship', 'temperament', 'adaptability', 'controversy', 'height', 'askingPrice', 'worldRep', 'clubRep'].includes(sort) ? (p => p[sort] || 0) : sort === 'club' ? (p => p.club || '') : sort === 'nat' ? (p => (p.nat || [])[0] || '') : (p => p._bpr));
   if (sort !== 'join') rows.sort((a, b) => { const x = key(a), y = key(b); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
   const total = rows.length, offset = Number(q.offset || 0), limit = Math.min(q.full === '1' ? 5000 : 500, Number(q.limit || 100));
@@ -414,7 +438,7 @@ function playerDetail(id) {
   return {
     ...lite(p), dob: p.dob, posArr: p.posArr, attrs: groups, personality: hiddenPers, roles: E.allRoles(p).slice(0, 12),
     positions: Object.entries(pos).map(([k, r]) => ({ k, label: E.POSITIONS[k].label, r, fam: E.familiarity(p, k) })).sort((x, y) => y.r - x.r),
-    raw: p.attrs || {}, assess: GD.assess(p, p._bp, E.ATTR_LABEL),
+    raw: p.attrs || {}, growth: growth(p), taktik: p.club === myClub() ? (() => { try { const src = LT.findSrc(LOCAL, myClub()), of = src ? readJSON(src.ofis, null) : null; return PT.analyze(p, of && of.taktik); } catch { return null; } })() : null, paProj: (() => { try { return PJ.project(p.attrs, p.ca, p.pa, p.age, p._bp, E.GROUPS); } catch { return null; } })(), assess: GD.assess(p, p._bp, E.ATTR_LABEL),
     roleKeys: Object.fromEntries(E.ROLES.map(r => [r.id, { key: r.key, imp: r.imp, name: r.name, pos: r.pos }])),
     similar: null, advice, askingPrice: p.askingPrice, worldRep: p.worldRep, clubRep: p.clubRep, notForSale: p.notForSale,
   };
@@ -453,6 +477,7 @@ setInterval(() => {
     const exe = VS && VS.cache && VS.cache.fp && VS.cache.fp.exe;
     if (exe) { const d = path.dirname(exe); if (d !== FM_DIR) { FM_DIR = d; fs.writeFileSync(FMDIR_FILE, JSON.stringify({ dir: d })); } }
     if (!FM_DIR || !fs.existsSync(path.join(FM_DIR, 'BepInEx'))) return;
+    if (PORT !== 2728) return; // server uji (port lain) tidak menyentuh plugin FM
     const src = path.join(__dirname, 'native', 'jembatan', 'Asisten.Jembatan.dll'); if (!fs.existsSync(src)) return;
     const dstDir = path.join(FM_DIR, 'BepInEx', 'plugins', 'AsistenFM27'), dst = path.join(dstDir, 'Asisten.Jembatan.dll');
     // Logika: dimuat ulang FM dari bytes (tidak terkunci) → salin kapan saja
@@ -462,7 +487,35 @@ setInterval(() => {
   } catch { /* terkunci (FM terbuka) — coba lagi nanti */ }
 }, 5000);
 const JB_DIR = path.join(LOCAL, 'AsistenFM27', 'jembatan');
+// Mode Karier per save (lib/mode.js). Berkas data/karier/<karier>/mode-karier.json — sekali dipilih, tidak bisa diubah lewat Asisten.
+const MODE_FILE = () => cfile('mode-karier.json');
+const modeNow = () => { try { const r = MD.read(MODE_FILE()); return r ? r.mode : null; } catch { return null; } };
+let KUNCI_LAST = null;
+function kunciEditorSync() { // plugin Jembatan membaca berkas ini tiap ±0,5 dtk dan memblokir editor pensil FM bila isinya 1
+  if (PORT !== 2728) return; // server uji tidak menyentuh kunci editor FM
+  let m = null; try { if (DB.meta && myClub()) m = modeNow(); } catch { }
+  const v = MD.editorLocked(m) ? '1' : '0'; if (v === KUNCI_LAST) return;
+  try { fs.mkdirSync(JB_DIR, { recursive: true }); fs.writeFileSync(path.join(JB_DIR, 'kunci-editor.txt'), v + String.fromCharCode(10) + (m || '-') + String.fromCharCode(10)); KUNCI_LAST = v; } catch { }
+}
+let BLOKIR_SIZE = -1;
+function blokirTick() { // pemberitahuan saat plugin menolak editor FM
+  if (PORT !== 2728) return;
+  const f = path.join(JB_DIR, 'blokir.log'); let sz = 0; try { sz = fs.statSync(f).size; } catch { }
+  if (BLOKIR_SIZE >= 0 && sz > BLOKIR_SIZE) { const m = MD.MODES[modeNow()] || { name: '' }; notify('🔒 Editor FM terkunci', 'Perubahan lewat pensil editor ditolak: save ini memakai Mode ' + m.name + '.'); logLine('INFO', 'editor FM diblokir (mode ' + modeNow() + ')'); }
+  BLOKIR_SIZE = sz;
+}
+setInterval(() => { kunciEditorSync(); blokirTick(); }, 3000);
 // Kirim perintah ke logika Jembatan di dalam FM lalu tunggu hasilnya (maks ±6 dtk)
+// Status cetakan event pilih-program di Jembatan: ada? dari tim mana? cocok dengan tim utama?
+async function programCetakan(teamId) {
+  if (!teamId) { try { const src = LT.findSrc(LOCAL, myClub()); const ofis = src ? readJSON(src.ofis, null) : null; if (ofis) teamId = PR.build({ local: LOCAL, ofis, gameDate: DB.meta && DB.meta.gameDate }).teamId; } catch { } }
+  const r = await jembatan(['punya ' + PR.EVENT, 'dump ' + PR.EVENT]);
+  if (!r.ok) return { ok: false, error: r.error };
+  const m = r.hasil.match(/punya [0-9]+ (ya|tidak|lain)/); if (!m) return { ok: false, error: 'Plugin Jembatan perlu diperbarui (logika 1.6). Tutup lalu buka lagi FM bila pesan ini tetap muncul.' };
+  if (m[1] !== 'ya') return { ok: true, punya: false, match: false, teamId };
+  const t = r.hasil.match(/ke=[^\s]*1415930221:(\d+)/); const team = t ? Number(t[1]) : null;
+  return { ok: true, punya: true, team, teamId, match: !!(teamId && team === teamId) };
+}
 async function jembatan(lines) {
   const hf = path.join(JB_DIR, 'hasil.txt'); const before = fs.existsSync(hf) ? fs.statSync(hf).size : 0;
   fs.mkdirSync(JB_DIR, { recursive: true }); fs.writeFileSync(path.join(JB_DIR, 'perintah.txt'), lines.join('\n'));
@@ -628,7 +681,9 @@ function fmOpenFind(o) {
 function youthLabel(sc) { const t = sc.type || 'myclub'; return t === 'all' ? 'Semua klub' : t === 'club' ? sc.value : t === 'div' ? 'Liga ' + sc.value : t === 'nat' ? 'Negara ' + sc.value : myClub(); }
 setTimeout(() => CH.index().catch(() => {}), 1500); // panaskan indeks memori supaya profil pertama langsung cepat
 setInterval(async () => {
-  if (youthBusy || VS.locked()) return; youthBusy = true;
+  if (youthBusy || VS.locked()) return;
+  try { if (DB.meta && myClub() && modeNow() !== 'sandbox') return; } catch { return; } // cheat latar (youth/legenda) hanya di Mode Sandbox
+  youthBusy = true;
   try { const r = await CH.youthTick(youthGroups, careerKey()); if (r) YOUTH_LAST = { at: Date.now(), ...r }; }
   catch (e) { YOUTH_LAST = { at: Date.now(), error: e.message }; }
   try { const c = CH.youthCfg(); if (c.active) { const r = await CH.youthBoost(youthCands(c.scope || {}), false, youthCands(c.scope || {}, true)); if (r && r.mine) { YOUTH_LAST = { at: Date.now(), kandidat: true, ...r }; logLine('INFO', `youth kandidat: ${r.mine} pemain dinaikkan PA`); } } }
@@ -714,6 +769,21 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: !DB.error, error: DB.error, meta: DB.meta && { ...DB.meta, clubIds: undefined }, players: DB.players.length, staff: DB.staff.length, loadedAt: DB.loadedAt, dumpAge, fm, reader, club: myClub(), clubId: DB.meta && DB.meta.clubIds ? DB.meta.clubIds[myClub()] : null, clubs: DB.clubs, oda: odaStatus(), youth: myYouth(), notif: NOTIF_LAST,
         paths: Object.fromEntries(Object.keys(DEFAULTS).filter(k => k !== 'club').map(k => [k, { value: cfg[k], exists: fs.existsSync(cfg[k]) }])) });
     }
+    if (p === '/api/mode') { // Mode Karier: GET = status, POST {mode} = pilih (sekali per save)
+      const known = !!(DB.meta && myClub());
+      const cur = known ? MD.read(MODE_FILE()) : null;
+      if (req.method === 'POST') {
+        if (!known) return send(res, 409, { error: 'Save belum terbaca dari Teknik Oda. Muat save di FM dan tunggu Teknik Oda selesai membaca.' });
+        if (cur) return send(res, 409, { error: 'Mode karier save ini sudah dipilih (' + MD.MODES[cur.mode].name + ') dan tidak bisa diubah.' });
+        const b = await body(req); if (!MD.MODES[b.mode]) return send(res, 400, { error: 'Mode tidak dikenal' });
+        const rec = { mode: b.mode, at: new Date().toISOString(), gameDate: DB.meta.gameDate || null, club: myClub(), manager: DB.meta.manager || null, career: careerKey() };
+        fs.writeFileSync(MODE_FILE(), JSON.stringify(rec, null, 1)); KUNCI_LAST = null; kunciEditorSync();
+        if (b.mode !== 'sandbox') { try { const c = CH.youthCfg(); if (c.active) { c.active = false; CH.youthSave(c); } } catch { } }
+        logLine('INFO', 'mode karier ' + rec.career + ' = ' + b.mode);
+        return send(res, 200, { known, ...rec, policy: MD.policy() });
+      }
+      return send(res, 200, { known, career: known ? careerKey() : null, club: known ? myClub() : null, ...(cur || { mode: null }), policy: MD.policy() });
+    }
     if (p === '/api/shutdown' && req.method === 'POST') { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 200); return; }
     // Kolom CA/PA di tabel FM (native/kolom.exe): nama hasil OCR → "ca pa" per baris ("-" bila tidak dikenali)
     if (p === '/api/kolom' && req.method === 'POST') {
@@ -759,6 +829,7 @@ const server = http.createServer(async (req, res) => {
       const r = LT.build({ ofis, season, players: DB.players.filter(x => x.club === club), staff: DB.staff.filter(x => x.club === club), offset: Math.max(0, Math.min(3, Number(q.w) || 0)), gameDate: DB.meta && DB.meta.gameDate, metode: ltMetode() });
       r.updated = ofis.zaman || new Date(src.mtime).toISOString();
       r.cek = ((readJSON(LT_FILE(), {}).cek) || {})[r.week.start] || {};
+      try { r.program = PR.build({ local: LOCAL, ofis, gameDate: DB.meta && DB.meta.gameDate }); r.program.applied = readJSON(cfile('program-diterapkan.json'), {}); } catch (e) { r.program = { ok: false, error: e.message }; logLine('WARN', 'program mingguan: ' + e.message); }
       return send(res, 200, r);
     }
     if (p === '/api/changelog') { try { return send(res, 200, { md: fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8') }); } catch { return send(res, 200, { md: '' }); } }
@@ -785,6 +856,36 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(cfile('fokus-diterapkan.json'), JSON.stringify(log));
       logLine('INFO', `fokus individu diterapkan ke FM: ${ok.length - fail.length} pemain, gagal ${fail.length}`);
       return send(res, 200, { ok: true, applied: ok.length - fail.length, failed: fail.length, failDetail: fail.slice(0, 5), skipped });
+    }
+    // Cetakan "pilih program" harus dari jadwal TIM UTAMA (bukan U21/U18): 27 Nov, cetakan dari tim muda membuat FM crash/blank
+    if (p === '/api/latihan/program-cetakan') { return send(res, 200, await programCetakan()); }
+    if (p === '/api/latihan/terapkan-program' && req.method === 'POST') {
+      // PROGRAM_TERKUNCI (30 Nov): dua kali FM crash beberapa menit setelah replay event ini (27 & 30 Nov). Dikunci sampai penulisan lewat jalur Teknik Oda (antrenman-yaz) selesai.
+      return send(res, 200, { ok: false, error: 'Pasang ke FM dikunci sementara: dua kali membuat FM crash. Pilih program minggu ini langsung di FM (Training → Schedule) sampai Asisten memakai jalur aman Teknik Oda.' });
+      // Pasang program mingguan FM27 (satu program per minggu) lewat Jembatan: memutar ulang event "pilih program" FM sendiri
+      const b = await body(req); const want = new Set((b.starts || []).map(String));
+      const src = LT.findSrc(LOCAL, myClub()); const ofis = src ? readJSON(src.ofis, null) : null;
+      if (!ofis) return send(res, 200, { ok: false, error: 'Data Teknik Oda untuk klub ini belum ada.' });
+      const plan = PR.build({ local: LOCAL, ofis, gameDate: DB.meta && DB.meta.gameDate });
+      if (plan.source !== 'oda') return send(res, 200, { ok: false, error: 'Kalender latihan FM belum terbaca. Buka Teknik Oda → Latihan (Toby) sekali supaya pluginnya membaca jadwal FM, lalu coba lagi.' });
+      // EKSPERIMENTAL: percobaan pertama (27 Nov) membuat FM crash di layar jadwal → sementara hanya SATU minggu per kirim
+      const pick = plan.weeks.filter(w => w.editable && !w.same && (!want.size || want.has(w.start))).slice(0, 1);
+      if (!pick.length) return send(res, 200, { ok: true, applied: 0, msg: 'Minggu ini sudah sesuai rencana.' });
+      if (PR_BUSY) return send(res, 200, { ok: false, error: 'Masih memasang program sebelumnya, tunggu sebentar.' });
+      const last = PR_SENT.get(pick[0].start); if (last && Date.now() - last < 180000) return send(res, 200, { ok: false, error: 'Minggu ini baru saja dikirim. Cek di FM dulu (Latihan → Jadwal) sebelum mengirim lagi.' });
+      if (!plan.teamId) return send(res, 200, { ok: false, error: 'ID tim utama belum terbaca dari Teknik Oda. Buka Teknik Oda → Latihan sekali, lalu coba lagi.' });
+      const ct = await programCetakan(plan.teamId);
+      if (!ct.ok) return send(res, 200, { ok: false, error: ct.error });
+      if (!ct.match) return send(res, 200, { ok: false, needTemplate: true, wrongTeam: ct.punya && !ct.match, error: ct.punya ? 'Contoh perintah berasal dari jadwal tim lain (U21/U18), bukan tim utama.' : 'FM belum punya contoh perintah pilih program di sesi ini.' });
+      PR_BUSY = true; let r; try { r = await jembatan(PR.applyLines(pick)); } finally { PR_BUSY = false; }
+      if (!r.ok) return send(res, 200, { ok: false, error: r.error });
+      PR_SENT.set(pick[0].start, Date.now());
+      const lines = r.hasil.split('\n').filter(l => /^(OK replay|GAGAL)/.test(l)), fail = lines.filter(l => l.startsWith('GAGAL'));
+      const log = readJSON(cfile('program-diterapkan.json'), {}); const at = new Date().toISOString();
+      pick.forEach((w, i) => { if (lines[i] && lines[i].startsWith('OK')) log[w.start] = { cat: w.pick.cat, idx: w.pick.idx, name: w.pick.name, at }; });
+      fs.writeFileSync(cfile('program-diterapkan.json'), JSON.stringify(log));
+      logLine('INFO', 'program mingguan diterapkan ke FM: ' + (pick.length - fail.length) + ' minggu, gagal ' + fail.length);
+      return send(res, 200, { ok: fail.length < pick.length, applied: pick.length - fail.length, failed: fail.length, failDetail: fail.slice(0, 3) });
     }
     if (p === '/api/latihan/individu') {
       const src = LT.findSrc(LOCAL, myClub()), season = src && src.season ? readJSON(src.season, null) : null, club = myClub();
@@ -906,7 +1007,7 @@ const server = http.createServer(async (req, res) => {
       const vs = await VS.status().catch(() => null); if (vs && vs.mode === 'terkunci') return send(res, 423, { error: vs.msg });
       const m = mgrRow(); if (!m) return send(res, 200, { error: 'Data manajer belum terbaca dari Teknik Oda' });
       try {
-        let f; if (req.method === 'POST') { const b = await body(req); f = await CH.unlockSet(myIds(), m.id, String(b.key), !!b.on); } else f = await CH.unlockFlags(myIds(), m.id);
+        let f; if (req.method === 'POST') { if (!MD.allows(modeNow(), 'unlock')) return send(res, 403, { error: MD.denyMsg(modeNow(), 'Saklar FM'), modeLock: true }); const b = await body(req); f = await CH.unlockSet(myIds(), m.id, String(b.key), !!b.on); } else f = await CH.unlockFlags(myIds(), m.id);
         return send(res, 200, { minat: f.minat, pecat: f.pecat, scout: f.scout, masking: f.masking });
       } catch (e) { return send(res, 200, { error: e.message }); }
     }
@@ -949,6 +1050,7 @@ const server = http.createServer(async (req, res) => {
           let ok = 0; for (const id of [...(st.undo || [])].reverse()) { try { const u = await CH.undo(id); ok += u.ok || 0; } catch (e) { logLine('WARN', 'comeback undo ' + e.message); } }
           save({ undo: [] }); logLine('INFO', 'comeback dikembalikan: ' + ok + ' penulisan'); return send(res, 200, { ok });
         }
+        if (!MD.allows(modeNow(), 'comeback')) return send(res, 403, { error: MD.denyMsg(modeNow(), 'Mode Comeback'), modeLock: true });
         const b = await body(req); const me = myClub();
         if (laga()) return send(res, 409, { error: 'Laga sudah kick-off. FM mengunci kemampuan pemain saat kick-off, jadi boost sekarang tidak berpengaruh. Aktifkan sebelum kick-off laga berikutnya.' });
         if ((st.undo || []).length) return send(res, 409, { error: 'Mode Comeback sudah aktif. Tekan Kembalikan dulu bila ingin mengganti pilihan.' });
@@ -966,7 +1068,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { mine: r1, opp: r2 });
       } catch (e) { return send(res, 500, { error: e.message }); }
     }
-    if (p === '/api/board') { try { if (req.method === 'POST') { const b = await body(req); bpBusy = true; try { return send(res, 200, await boardSet(!!b.on)); } finally { bpBusy = false; } } return send(res, 200, await boardState()); } catch (e) { return send(res, 500, { error: e.message }); } }
+    if (p === '/api/board') { try { if (req.method === 'POST') { if (!MD.allows(modeNow(), 'boardAgree')) return send(res, 403, { error: MD.denyMsg(modeNow(), 'Board selalu setuju'), modeLock: true }); const b = await body(req); bpBusy = true; try { return send(res, 200, await boardSet(!!b.on)); } finally { bpBusy = false; } } return send(res, 200, await boardState()); } catch (e) { return send(res, 500, { error: e.message }); } }
     if (p === '/api/destroy/restore') { // daftar (GET) / kembalikan (POST {ids}) tim yang dihancurkan
       try {
         if (req.method !== 'POST') { const st = await CH.status(); if (st.ok && CH.pid !== st.pid) await CH.index(); return send(res, 200, { rows: CH.destroyed(careerKey()) }); }
@@ -984,6 +1086,7 @@ const server = http.createServer(async (req, res) => {
       const clubs = [...new Set(targets.map(x => x.club))];
       if (req.method !== 'POST') return send(res, 200, { count: targets.length, clubs: clubs.length, sample: clubs.slice(0, 6), avgCa: targets.length ? Math.round(targets.reduce((s, x) => s + x.ca, 0) / targets.length) : 0, skippedMine: t === 'div' && DB.players.some(x => x.club === me && ok(x.club)) });
       if (!targets.length) return send(res, 400, { error: 'Tidak ada pemain di target ini (klub Anda tidak bisa dihancurkan).' });
+      if (!MD.allows(modeNow(), 'destroy')) return send(res, 403, { error: MD.denyMsg(modeNow(), 'Hancurkan Tim'), modeLock: true });
       const vs = await VS.status().catch(() => null); if (vs && vs.mode === 'terkunci') return send(res, 423, { error: vs.msg });
       try { const r = await CH.destroyTeam(targets.map(x => x.id), Number(b.factor), { lockPA: !!b.lockPA, hidden: b.hidden !== false, pers: b.pers !== false, full: !!b.full }, t === 'div' ? 'liga ' + v : v); logLine('INFO', `destroy ${t}=${v}: ${r.players} pemain mental ${r.mentalBefore}→${r.mentalAfter} CA ${r.caBefore}→${r.caAfter}`); return send(res, 200, { ...r, clubs: clubs.length }); }
       catch (e) { return send(res, 500, { error: e.message }); }
@@ -992,6 +1095,7 @@ const server = http.createServer(async (req, res) => {
       const vs = await VS.status().catch(() => null);
       if (vs && vs.mode === 'terkunci') return send(res, 423, { error: vs.msg });
       const b = await body(req);
+      { const md = modeNow(), P0 = b.params || {}; if (!MD.allows(md, b.action, { op: P0.op, kind: (b.scope || {}).kind })) return send(res, 403, { error: MD.denyMsg(md, 'Cheat ini'), modeLock: true }); }
       const people = resolveScope(b.scope || {});
       if (!people.length) return send(res, 400, { error: 'Tidak ada orang dalam cakupan ini.' });
       const uids = people.map(x => x.id);
@@ -1032,6 +1136,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/legenda' && req.method === 'POST') { const b = await body(req); const c = CH.legCfg(); delete c.players[b.uid]; CH.legSave(c); return send(res, 200, c); }
     if (p === '/api/youth' && req.method === 'GET') { const c = CH.youthCfg(); const { done, ...rest } = c; return send(res, 200, { ...rest, label: youthLabel(c.scope || {}), last: YOUTH_LAST, watching: !!(CH.yw && c.active), schedule: youthSchedule(c.scope || {}).slice(0, 12), nats: [...new Set([...clubNations().values()].map(v => v.nat).filter(Boolean))].sort() }); }
     if (p === '/api/youth' && req.method === 'POST') {
+      if (!MD.allows(modeNow(), 'youth')) return send(res, 403, { error: MD.denyMsg(modeNow(), 'Youth Intake'), modeLock: true });
       const b = await body(req); const c = CH.youthCfg();
       if (b.min != null) c.min = Math.max(1, Math.min(200, Number(b.min))); if (b.max != null) c.max = Math.max(1, Math.min(200, Number(b.max)));
       const before = JSON.stringify(c.scope || {}) + '|' + !!c.active;

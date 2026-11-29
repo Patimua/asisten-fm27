@@ -170,3 +170,39 @@ body.side-mini .nav a.nv .nb { display: none; }
 .std-tbl td:first-child small { display: block; white-space: normal; line-height: 1.35; margin-top: 2px; }
 .std-tbl th { white-space: nowrap; }
 .grid > .card { min-width: 0; }
+
+/* ---------- Mode Karier (Legit / Hybrid / Sandbox) ---------- */
+.modal.mode-modal { width: min(940px, 100%); }
+.mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+@media (max-width: 820px) { .mode-grid { grid-template-columns: 1fr; } }
+.mode-card { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--card-2, var(--card)); color: var(--ink); text-align: left; transition: border-color .15s, transform .15s; }
+.mode-card:hover, .mode-card:focus-visible { transform: translateY(-2px); border-color: var(--mc); }
+.mode-card .mc-i { font-size: 30px; }
+.mode-card b { font-size: 19px; color: var(--mc); }
+.mode-card small { color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+.mode-card ul { margin: 8px 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.45; }
+.mode-card em { margin-top: auto; font-size: 12px; color: var(--muted); }
+.md-legit { --mc: #e0a81e; } .md-hybrid { --mc: #2f8fe8; } .md-sandbox { --mc: #e0466a; } .md-none { --mc: var(--muted); }
+.pill.mode { font-weight: 700; border-color: var(--mc); color: var(--mc); }
+.pill.mode i { background: var(--mc); }
+.pill.mode.md-none { cursor: pointer; }
+.mode-locked { opacity: .45; filter: grayscale(.6); cursor: not-allowed !important; }
+
+/* ---------- Perkembangan tanpa cheat ---------- */
+.grow-card .gc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.grow-card .gc-top > div { display: flex; flex-direction: column; }
+.grow-card .gc-n { font-size: 30px; line-height: 1.1; }
+.grow-card .gc-l { margin: 8px 0 4px; }
+.grow-card .gc-s { margin: 4px 0; font-size: 13px; }
+.gc-ul { margin: 6px 0; padding-left: 4px; list-style: none; font-size: 12.5px; line-height: 1.5; }
+.grow-card .gc-sar { margin-top: 6px; font-size: 12.5px; }
+.pk-tag { font-size: 10.5px; color: var(--muted); }
+
+/* ---------- Pemahaman taktik ---------- */
+.tac-card .tc-s { margin: 5px 0; font-size: 13px; }
+.tac-card .tc-row { display: grid; grid-template-columns: 120px 1fr 42px; align-items: center; gap: 8px; font-size: 12.5px; margin: 4px 0; }
+.tac-card .tc-bar { height: 7px; border-radius: 4px; background: var(--line); overflow: hidden; display: block; }
+.tac-card .tc-bar b { display: block; height: 100%; border-radius: 4px; }
+.tac-card .tc-bar b.g { background: #22b573; } .tac-card .tc-bar b.m { background: #e0a81e; } .tac-card .tc-bar b.r { background: #e0466a; }
+.tac-card .tc-row em { font-style: normal; text-align: right; color: var(--muted); }
+.tac-card .tc-d summary { cursor: pointer; font-size: 12.5px; color: var(--muted); margin: 6px 0; }
