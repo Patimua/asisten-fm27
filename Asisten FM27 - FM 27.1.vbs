@@ -20,6 +20,16 @@ End Sub
 
 If Not fso.FolderExists(dir & "\data") Then fso.CreateFolder(dir & "\data")
 
+' Program jendela sendiri (native\app\Asisten FM27.exe, ikon Asisten di taskbar). Tanpa argumen: buka program itu saja;
+' program itu memanggil peluncur ini dengan /server untuk menyalakan server tanpa jendela Edge.
+modeServer = False
+If WScript.Arguments.Count > 0 Then modeServer = (LCase(WScript.Arguments(0)) = "/server")
+appExe = dir & "\native\app\Asisten FM27.exe"
+If (Not modeServer) And fso.FileExists(appExe) Then
+  Jalankan """" & appExe & """", dir & "\native\app", True
+  WScript.Quit
+End If
+
 ' Hentikan server versi lama (jika ada) supaya kode terbaru yang berjalan
 On Error Resume Next
 Set x = CreateObject("MSXML2.XMLHTTP")
@@ -63,6 +73,7 @@ For Each p In wmi.ExecQuery("SELECT ProcessId, CommandLine FROM Win32_Process WH
 Next
 WScript.Sleep 400
 
+If modeServer Then WScript.Quit
 edge = sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\Microsoft\Edge\Application\msedge.exe"
 If Not fso.FileExists(edge) Then edge = sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\Microsoft\Edge\Application\msedge.exe"
 If fso.FileExists(edge) Then

@@ -206,3 +206,18 @@ body.side-mini .nav a.nv .nb { display: none; }
 .tac-card .tc-bar b.g { background: #22b573; } .tac-card .tc-bar b.m { background: #e0a81e; } .tac-card .tc-bar b.r { background: #e0466a; }
 .tac-card .tc-row em { font-style: normal; text-align: right; color: var(--muted); }
 .tac-card .tc-d summary { cursor: pointer; font-size: 12.5px; color: var(--muted); margin: 6px 0; }
+
+/* ---------- Skuad Bayangan ---------- */
+.sb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; }
+.sb-card .sb-h { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.sb-card .sb-h h3 { margin: 0 0 6px; }
+.sb-lbl { font-size: 11px; letter-spacing: .06em; color: var(--muted); margin: 10px 0 4px; font-weight: 700; }
+.sb-row { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-radius: 10px; cursor: pointer; }
+.sb-row:hover { background: var(--card-2, rgba(127,127,127,.08)); }
+.sb-row .sb-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sb-row .sb-info small { color: var(--muted); font-size: 12px; }
+.sb-row .sb-info .capa { max-width: 220px; }
+.sb-row .sb-side { display: flex; align-items: center; gap: 6px; }
+.sb-row .sb-side small.good { color: #22b573; font-weight: 700; }
+.sb-row.sb-main { background: rgba(34,181,115,.07); }
+.sb-row .sb-info .badge { display: inline-block; width: auto; align-self: flex-start; }

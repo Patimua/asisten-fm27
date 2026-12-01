@@ -12,6 +12,21 @@ const MD = require('./lib/mode');
 const PJ = require('./lib/proyeksi');
 const PK = require('./lib/perkembangan');
 const PT = require('./lib/pahamtaktik');
+const PL = require('./lib/pushlatih');
+const LO = require('./lib/latihanoda');
+const SB = require('./lib/bayangan');
+const RC = require('./lib/rca');
+// Template pemain (data/template/*.json) + preset bawaan
+const TPL_DIR = () => path.join(DATA_DIR, 'template');
+const TPL_ALL20 = () => { const a = {}; for (const g of ['technical', 'mental', 'physical', 'goalkeeping', 'hidden']) for (const k of E.GROUPS[g]) a[k] = 20; a.InjuryProneness = 1; a.Dirtiness = 1; return a; };
+const TPL_BUILTIN = { 'perfect-20': () => ({ name: 'Perfect 20', builtin: true, ca: 200, pa: 200, attrs: TPL_ALL20(), feet: [20, 20], pers: [20, 20, 20, 20, 20, 20, 20, 1], traits: null, pos: null, info: '49 atribut 20 · CA/PA 200 · kepribadian teladan · tersembunyi terbaik' }) };
+const tplFile = id => path.join(TPL_DIR(), String(id).replace(/[^a-z0-9-]/gi, '') + '.json');
+function tplGet(id) { if (TPL_BUILTIN[id]) return TPL_BUILTIN[id](); return readJSON(tplFile(id), null); }
+function tplList() {
+  let files = []; try { files = fs.readdirSync(TPL_DIR()).filter(f => f.endsWith('.json')); } catch { }
+  const own = files.map(f => { const t = readJSON(path.join(TPL_DIR(), f), null); return t && { id: f.slice(0, -5), name: t.name, ca: t.ca, pa: t.pa, from: t.from || null, at: t.at || null, pos: t.posLabel || null, traits: t.traits && t.traits !== '0' ? 1 : 0 }; }).filter(Boolean);
+  return [...Object.keys(TPL_BUILTIN).map(id => { const t = TPL_BUILTIN[id](); return { id, name: t.name, ca: t.ca, pa: t.pa, builtin: true, info: t.info }; }), ...own.sort((a, b) => String(b.at).localeCompare(String(a.at)))];
+}
 let PR_BUSY = false; const PR_SENT = new Map(); // pengaman: satu minggu per kirim, tidak kirim ulang minggu yang sama < 3 menit
 const KT = require('./lib/kantor');
 const ID = require('./lib/individu');
@@ -839,6 +854,38 @@ const server = http.createServer(async (req, res) => {
     }
     // Cetakan event di plugin Jembatan sudah ada untuk save ini? (dipakai UI untuk menunggu pengguna mengganti fokus sekali)
     if (p === '/api/jembatan/punya') { const r = await jembatan(['punya ' + Number(q.id || 1280659764)]); const m = r.ok && r.hasil.match(/punya [0-9]+ (ya|tidak|lain)/); return send(res, 200, { ok: !!m, punya: m ? m[1] === 'ya' : false, status: m ? m[1] : null, error: r.ok ? (m ? null : 'Plugin Jembatan perlu diperbarui (versi logika 1.3)') : r.error }); }
+    if (p === '/api/latihan/oda' && req.method === 'POST') { // Jadwal sesi harian Asisten → FM lewat Teknik Oda. {range: minggu|n|setengah|semusim, n, dry} atau {undo:true}
+      const b = await body(req); const UF = cfile('latihan-oda-undo.json');
+      if (laga()) return send(res, 200, { ok: false, error: 'Sedang di dalam laga. Coba lagi setelah laga selesai.' });
+      try {
+        if (b.undo) { const u = readJSON(UF, []); if (!u.length) return send(res, 200, { ok: false, error: 'Tidak ada perubahan yang bisa dibatalkan.' }); const r = await LO.apply(u, false); fs.writeFileSync(UF, '[]'); logLine('INFO', 'latihan oda dibatalkan: ' + r.applied); return send(res, 200, { ok: true, ...r }); }
+        const count = b.range === 'semusim' ? 38 : b.range === 'setengah' ? 19 : b.range === 'n' ? Math.max(1, Math.min(38, Number(b.n) || 2)) : 1;
+        const src = LT.findSrc(LOCAL, myClub()), ofis = src ? readJSON(src.ofis, null) : null, season = src && src.season ? readJSON(src.season, null) : null;
+        if (!ofis) return send(res, 200, { ok: false, error: 'Data Teknik Oda untuk klub ini belum ada.' });
+        const club = myClub(), args = { ofis, season, players: DB.players.filter(x => x.club === club), staff: DB.staff.filter(x => x.club === club), gameDate: DB.meta && DB.meta.gameDate, metode: ltMetode() };
+        const weeks = []; for (let o = 0; o < count; o++) { const d = LT.build({ ...args, offset: o }); weeks.push({ start: d.week.start, label: d.week.label, days: d.days }); }
+        const fmw = await LO.readWeeks(weeks.map(w => w.start));
+        const avail = weeks.filter(w => fmw[w.start]);
+        const { changes, rows } = LO.diffPlan(avail, fmw);
+        const out = { ok: true, weeks: weeks.length, readable: avail.length, changes: changes.length, rows };
+        if (b.dry || !changes.length) return send(res, 200, { ...out, dry: true });
+        const r = await LO.apply(changes, false);
+        const old = readJSON(UF, []); fs.writeFileSync(UF, JSON.stringify([...r.undo, ...old].slice(0, 2000)));
+        logLine('INFO', 'latihan oda: ' + r.applied + '/' + r.sent + ' sesi diterapkan');
+        return send(res, 200, { ...out, ...r, undo: undefined, canUndo: r.undo.length });
+      } catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+    }
+    if (p === '/api/latihan/push' && req.method === 'POST') { // Push Latihan: latihan individu tercepat ke PA, lewat plugin Teknik Oda
+      const b = await body(req); const club = myClub(); const want = new Set((b.ids || []).map(Number));
+      if (laga()) return send(res, 200, { ok: false, error: 'Sedang di dalam laga. Coba lagi setelah laga selesai.' });
+      const src = LT.findSrc(LOCAL, club), season = src && src.season ? readJSON(src.season, null) : null;
+      const d = ID.build({ E, players: DB.players.filter(x => x.club === club), staff: DB.staff.filter(x => x.club === club), season, club, metode: ltMetode() });
+      const rows = d.rows.filter(r => want.size ? want.has(r.id) : true);
+      const list = rows.map(r => ({ p: DB.byId.get(r.id), rec: r })).filter(x => x.p && x.p.club === club);
+      if (!list.length) return send(res, 200, { ok: false, error: 'Push Latihan hanya untuk pemain klub Anda.' });
+      try { const r = await PL.push(list); logLine('INFO', 'push latihan: ' + r.applied + ' perubahan, gagal ' + r.failed); return send(res, 200, r); }
+      catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+    }
     if (p === '/api/latihan/terapkan-individu' && req.method === 'POST') {
       // Pasang "Fokus Tambahan" rekomendasi ke FM lewat plugin Jembatan (memutar ulang event ganti-fokus FM sendiri)
       const b = await body(req); const ids = Array.isArray(b.ids) && b.ids.length ? new Set(b.ids.map(Number)) : null;
@@ -1008,7 +1055,7 @@ const server = http.createServer(async (req, res) => {
       const m = mgrRow(); if (!m) return send(res, 200, { error: 'Data manajer belum terbaca dari Teknik Oda' });
       try {
         let f; if (req.method === 'POST') { if (!MD.allows(modeNow(), 'unlock')) return send(res, 403, { error: MD.denyMsg(modeNow(), 'Saklar FM'), modeLock: true }); const b = await body(req); f = await CH.unlockSet(myIds(), m.id, String(b.key), !!b.on); } else f = await CH.unlockFlags(myIds(), m.id);
-        return send(res, 200, { minat: f.minat, pecat: f.pecat, scout: f.scout, masking: f.masking });
+        return send(res, 200, { minat: f.minat, pecat: f.pecat, scout: f.scout, masking: f.masking, raw: f.raw, lain: f.lain });
       } catch (e) { return send(res, 200, { error: e.message }); }
     }
     // Laporan pemandu bakat (rekomendasi di Pusat Pemandu Bakat FM, dari Teknik Oda)
@@ -1111,6 +1158,16 @@ const server = http.createServer(async (req, res) => {
       else if (a === 'staffPush') r = await CH.staffPush(uids, P.stage);
       else if (a === 'staffMax') r = await CH.staffMax(uids, P.groups || ['melatih'], Number(P.level || 20));
       else if (a === 'attr') r = await CH.setAttr(Number(b.scope.value), P.key, Number(P.value));
+      else if (a === 'template') { const t = tplGet(P.tpl); if (!t) return send(res, 400, { error: 'Template tidak ditemukan' }); const x = people[0]; r = await CH.templateApply(x.id, t, { ...(P.opts || {}), name: x.name }); r.template = t.name; }
+      else if (a === 'caweight') { // High CA weight: atribut kunci posisi ±step, CA ikut RCA bila withCA
+        const uid = Number(b.scope.value), pos = E.POSITIONS[P.pos] ? P.pos : 'ST', step = Math.max(-5, Math.min(5, Number(P.step) || 0));
+        const lv = await CH.live(uid); if (!lv || lv.kind !== 'P') return send(res, 400, { error: 'Pemain tidak terbaca dari memori FM' });
+        const na = RC.shift(E, lv.attrs, pos, step), changed = {}; for (const k in na) if (na[k] !== lv.attrs[k]) changed[k] = na[k];
+        const nca = P.withCA ? RC.rca(E, na, pos) : null;
+        if (!Object.keys(changed).length && !nca) return send(res, 200, { ok: 0, msg: 'Tidak ada atribut yang berubah' });
+        r = { ...(await CH.setAttrsCA(uid, changed, nca)), changed, ca: nca };
+      }
+      else if (a === 'cond' && P.op === 'trait') r = await CH.pushTraits(people.map(x => ({ uid: x.id, pos: x._bp, foot: x.foot })));
       else if (a === 'cond') r = await CH.condition(uids, P.op, Number(P.value || 0));
       else if (a === 'finance') r = await CH.finance(uids, P.op, Number(P.value || 0));
       else if (a === 'board') r = await CH.boardComplete(DB.players.filter(p => p.club === myClub()).map(p => p.id));
@@ -1172,6 +1229,39 @@ const server = http.createServer(async (req, res) => {
       const TW = require('./lib/tawaran'); const f = cfile('tawaran.json');
       if (req.method === 'POST') { const b = await body(req); if (b.remove) TW.remove(f, DB.players, b.remove); }
       return send(res, 200, TW.build({ file: f, logFile: path.join(JB_DIR, 'event.log'), players: DB.players, myClub: myClub(), gameDate: DB.meta && DB.meta.gameDate, POS: E.POSITIONS }));
+    }
+    if (p === '/api/template') { // Template pemain: GET daftar · POST {action: save|delete|import}
+      if (req.method !== 'POST') return send(res, 200, tplList());
+      const b = await body(req); fs.mkdirSync(TPL_DIR(), { recursive: true });
+      if (b.action === 'save') {
+        const x = DB.byId.get(Number(b.id)); if (!x) return send(res, 404, { error: 'Pemain tidak ditemukan' });
+        let t; try { t = await CH.templateCapture(x.id); } catch (e) { return send(res, 200, { error: e.message }); }
+        const name = String(b.name || x.name).slice(0, 60), id = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'template') + '-' + Date.now().toString(36);
+        fs.writeFileSync(tplFile(id), JSON.stringify({ name, from: x.name, posLabel: x.pos, at: new Date().toISOString(), ...t }, null, 1));
+        logLine('INFO', 'template disimpan: ' + name); return send(res, 200, { ok: true, id, list: tplList() });
+      }
+      if (b.action === 'delete') { if (TPL_BUILTIN[b.id]) return send(res, 400, { error: 'Preset bawaan tidak bisa dihapus' }); try { fs.unlinkSync(tplFile(b.id)); } catch { } return send(res, 200, { ok: true, list: tplList() }); }
+      if (b.action === 'import') {
+        const t = b.data || {}; if (!t.attrs || typeof t.attrs !== 'object') return send(res, 400, { error: 'Berkas template tidak dikenali' });
+        const name = String(t.name || 'Template impor').slice(0, 60), id = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'template') + '-' + Date.now().toString(36);
+        const clean = { name, from: t.from || 'impor', posLabel: t.posLabel || null, at: new Date().toISOString(), ca: Number(t.ca) || null, pa: Number(t.pa) || null, attrs: Object.fromEntries(Object.entries(t.attrs).filter(([k, v]) => /^[A-Za-z]+$/.test(k) && v >= 1 && v <= 20).map(([k, v]) => [k, Math.round(v)])), feet: Array.isArray(t.feet) ? t.feet.slice(0, 2).map(Number) : null, pos: t.pos && typeof t.pos === 'object' ? t.pos : null, pers: Array.isArray(t.pers) && t.pers.length === 8 ? t.pers.map(Number) : null, traits: /^[0-9a-f]{1,16}$/i.test(String(t.traits || '')) ? String(t.traits) : null };
+        fs.writeFileSync(tplFile(id), JSON.stringify(clean, null, 1)); return send(res, 200, { ok: true, id, list: tplList() });
+      }
+      return send(res, 400, { error: 'aksi?' });
+    }
+    if (p.startsWith('/api/template/')) { const t = tplGet(p.split('/').pop()); return t ? send(res, 200, t) : send(res, 404, { error: 'Template tidak ditemukan' }); }
+    if (p.startsWith('/api/rca/')) { // RCA per posisi + pratinjau High CA weight (tanpa menulis apa pun)
+      const x = DB.byId.get(Number(p.split('/').pop())); if (!x) return send(res, 404, { error: 'Pemain tidak ditemukan' });
+      let attrs = x.attrs || {}; try { const lv = await CH.live(x.id); if (lv && lv.attrs) attrs = lv.attrs; } catch { }
+      const pos = E.POSITIONS[q.pos] ? q.pos : x._bp, step = Math.max(-5, Math.min(5, Number(q.step) || 0));
+      const na = RC.shift(E, attrs, pos, step); const diff = {}; for (const k in na) if (na[k] !== attrs[k]) diff[k] = [attrs[k], na[k]];
+      return send(res, 200, { pos, step, ca: x.ca, pa: x.pa, rcaNow: RC.rca(E, attrs, pos), rcaNew: RC.rca(E, na, pos), diff, all: Object.fromEntries(Object.keys(E.POSITIONS).map(k => [k, RC.rca(E, attrs, k)])) });
+    }
+    if (p === '/api/bayangan') { // Skuad Bayangan: pilihan utama + target per posisi, filter profil/anggaran/usia/mau gabung
+      let budget = null;
+      try { const st = await CH.status(); if (st.ok) { const ids = DB.players.filter(x => x.club === myClub()).map(x => x.id); const f = await CH.clubFinance(ids); if (f) budget = { transfer: f.transfer, wageRoom: (f.wageBudget || 0) - (f.wageBill || 0) }; } } catch { }
+      const r = SB.build({ E, players: DB.players, myClub: myClub(), budget, growth, joinEst: p => joinEst(p), q });
+      return send(res, 200, r);
     }
     if (p === '/api/targets') { // Target Transfer ⭐ — daftar terpisah dengan prioritas & status penawaran
       const TF = TF_FILE();

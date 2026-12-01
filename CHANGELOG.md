@@ -2,6 +2,18 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.28 — 2 Des 2026
+- **Baru — Terapkan jadwal harian ke FM (ala Teknik Oda)** di halaman Latihan: pilih *Minggu ini*, *Beberapa minggu*, *Setengah musim* atau *Semusim penuh*, lihat **Pratinjau** sesi yang akan diganti, lalu **Terapkan**. Ditulis lewat plugin Teknik Oda per slot; Oda menolak sendiri hari laga, minggu yang dikunci FM, dan slot yang berubah sejak dibaca. Ada **↩️ Batalkan terakhir**.
+- **Baru — Push Latihan** (profil pemain & kartu Izin & Klausul): peran latihan sesuai posisi, fokus tambahan, dan intensitas tercepat ke PA, dipasang lewat Teknik Oda. Bukan cheat, tersedia di semua mode.
+- **Baru — Skuad Bayangan** (menu Pasar): pilihan utama + target per posisi dengan profil Seimbang / Siap pakai / Masa depan, filter anggaran klub (dibaca dari FM), wonderkid, usia, dan peluang mau gabung; ⭐ langsung ke Target Transfer.
+- **Baru — High CA weight & RCA** (tab Cheat profil): atribut kunci posisi ±1–5 dengan pratinjau, CA rekomendasi per posisi, dan opsi CA ikut rekomendasi.
+- **Baru — Template Pemain** (menu Alat + tab Cheat profil): simpan atribut, tersembunyi, kaki, posisi, kepribadian, trait & CA/PA dari pemain mana pun; ekspor/impor berkas; preset *Perfect 20*; terapkan sebagian atau seluruhnya.
+- Pembaca sakelar manajer kini melaporkan bit yang belum dikenal (persiapan opsi Registrasi & Nomor punggung kapan saja).
+
+## 27.1.27 — 30 Nov 2026
+- **Baru — Asisten FM27 punya jendela sendiri** (`nativeappAsisten FM27.exe`, mesin WebView2 bawaan Windows): ikon Asisten tampil di taskbar dan tetap ikon Asisten saat di-pin (dulu jendela Edge sehingga yang dipin ikon Edge). Shortcut Desktop & Start Menu kini membuka program ini; peluncur lama tetap bisa dipakai.
+- **Push trait sesuai posisi** menggantikan *Hapus semua trait*: trait buruk dibuang, paket trait yang cocok dengan posisi terbaik & kaki pemain dipasang (maks 6), bisa dibatalkan di Riwayat.
+
 ## 27.1.26 — 30 Nov 2026
 - **Baru — Mode Karier (dipilih sekali per save, seperti pengaturan awal karier FM):** 🏆 **Legit (Ironman)**: semua cheat terkunci; ⚖️ **Hybrid (Quality of Life)**: hanya cheat manajemen yang tidak mengubah performa tim (keuangan, kontrak, izin kerja, klausul, registrasi, minat bergabung, reputasi, board, atribut tanpa masking); 🔓 **Sandbox (Bebas)**: semua terbuka. Mode dikunci untuk save itu dan tidak bisa diganti. Pengaman pemain kesayangan (**Izin Kerja & Non-UE, Hapus Klausul Rilis, Hapus Trait**) tetap tersedia di semua mode. Youth intake & legenda otomatis hanya berjalan di Sandbox.
 - **Baru — Kunci pensil editor FM (In-Game Editor):** di Legit & Hybrid panel editor FM tidak bisa dibuka (plugin Jembatan logika 1.9). Terbuka lagi di Sandbox.

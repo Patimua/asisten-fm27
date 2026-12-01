@@ -109,7 +109,7 @@ static class Installer
     public static void StopRunning(string dir)
     {
         try { var rq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:2728/api/shutdown"); rq.Method = "POST"; rq.Timeout = 2500; rq.ContentLength = 0; rq.Proxy = null; using (rq.GetResponse()) { } } catch { }
-        foreach (var n in new[] { "capa", "balon", "kolom", "pengawas", "fokus" }) foreach (var p in Process.GetProcessesByName(n)) { try { p.Kill(); } catch { } }
+        foreach (var n in new[] { "capa", "balon", "kolom", "pengawas", "fokus", "Asisten FM27" }) foreach (var p in Process.GetProcessesByName(n)) { try { p.Kill(); } catch { } }
         try
         {
             var dl = dir.ToLowerInvariant();
@@ -285,10 +285,13 @@ class SetupForm : Form
                 Say("Membuat shortcut…");
                 var lnchArgs = "\"" + Path.Combine(dir, Info.Launcher) + "\""; var ico = Path.Combine(dir, "asisten.ico"); var desc = "Asisten FM27 — scouting, latihan, analisis & cheat untuk Football Manager 27";
                 var oldDesk = Path.Combine(Shell.Desktop, "Asisten FM27 (FM 27.1).lnk");
-                if (o.desk) Shell.Link(oldDesk, "wscript.exe", lnchArgs, dir, ico, desc);
+                // Jendela sendiri (nativeappAsisten FM27.exe): ikon Asisten di taskbar & saat dipin. Cadangan: peluncur VBS.
+                var appExe = Path.Combine(dir, "native", "app", "Asisten FM27.exe"); bool hasApp = File.Exists(appExe);
+                string lTarget = hasApp ? appExe : "wscript.exe", lArgs = hasApp ? "" : lnchArgs, lDir = hasApp ? Path.GetDirectoryName(appExe) : dir, lIco = hasApp ? appExe : ico;
+                if (o.desk) Shell.Link(oldDesk, lTarget, lArgs, lDir, lIco, desc);
                 if (o.start)
                 {
-                    Shell.Link(Path.Combine(Shell.StartMenu, "Asisten FM27.lnk"), "wscript.exe", lnchArgs, dir, ico, desc);
+                    Shell.Link(Path.Combine(Shell.StartMenu, "Asisten FM27.lnk"), lTarget, lArgs, lDir, lIco, desc);
                     Shell.Link(Path.Combine(Shell.StartMenu, "Uninstall Asisten FM27.lnk"), un, "/uninstall", dir, ico, "Hapus Asisten FM27");
                 }
                 var wl = Path.Combine(Shell.Startup, "Pengawas Teknik Oda (Asisten FM27).lnk");

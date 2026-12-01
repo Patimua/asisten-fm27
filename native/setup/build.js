@@ -18,6 +18,16 @@ for (const f of ROOT_FILES) fs.copyFileSync(path.join(SRC, f), path.join(STAGE, 
 const copyDir = (d, filter) => { for (const f of fs.readdirSync(path.join(SRC, d), { withFileTypes: true })) { const rel = path.join(d, f.name), full = path.join(SRC, rel); if (SKIP.test(full)) continue; if (f.isDirectory()) copyDir(rel, filter); else if (!filter || filter(f.name)) { fs.mkdirSync(path.join(STAGE, d), { recursive: true }); fs.copyFileSync(full, path.join(STAGE, rel)); } } };
 copyDir('lib'); copyDir('public');
 copyDir('native', n => /^(balon|capa|fmmem|fokus|pengawas|kolom)\.(cs|exe)$/i.test(n));
+// Jendela aplikasi sendiri (WebView2): native\app\Asisten FM27.exe + DLL WebView2 (SDK NuGet di ..\tools\webview2\pkg)
+{
+  const A = path.join(SRC, 'native', 'app'), WV = path.resolve(SRC, '..', 'tools', 'webview2', 'pkg');
+  const DLL = [path.join(WV, 'lib', 'net462', 'Microsoft.Web.WebView2.Core.dll'), path.join(WV, 'lib', 'net462', 'Microsoft.Web.WebView2.WinForms.dll'), path.join(WV, 'runtimes', 'win-x64', 'native', 'WebView2Loader.dll')];
+  for (const d of DLL) fs.copyFileSync(d, path.join(A, path.basename(d)));
+  cp.execFileSync(path.join(process.env.WINDIR, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'), ['/nologo', '/target:winexe', '/optimize+', '/platform:x64', '/win32icon:' + path.join(SRC, 'asisten.ico'), '/out:' + path.join(A, 'Asisten FM27.exe'),
+    '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:' + path.join(A, 'Microsoft.Web.WebView2.Core.dll'), '/r:' + path.join(A, 'Microsoft.Web.WebView2.WinForms.dll'), path.join(A, 'AsistenApp.cs')], { stdio: 'inherit' });
+  const SA = path.join(STAGE, 'native', 'app'); fs.mkdirSync(SA, { recursive: true });
+  for (const f of ['Asisten FM27.exe', 'AsistenApp.cs', ...DLL.map(d => path.basename(d))]) fs.copyFileSync(path.join(A, f), path.join(SA, f));
+}
 // versi di BACA-SAYA.txt
 const bs = path.join(STAGE, 'BACA-SAYA.txt'); fs.writeFileSync(bs, fs.readFileSync(bs, 'utf8').replace(/v27\.\d+\.\d+/, 'v' + VER));
 
