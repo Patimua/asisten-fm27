@@ -14,6 +14,7 @@ const PK = require('./lib/perkembangan');
 const PT = require('./lib/pahamtaktik');
 const PL = require('./lib/pushlatih');
 const LO = require('./lib/latihanoda');
+const TO = require('./lib/taktikoda');
 const SB = require('./lib/bayangan');
 const RC = require('./lib/rca');
 // Template pemain (data/template/*.json) + preset bawaan
@@ -948,6 +949,18 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/similar/')) { const x = DB.byId.get(Number(p.split('/').pop())); return send(res, 200, x ? similar(x) : []); }
     if (p.startsWith('/api/player/')) { const d = playerDetail(p.split('/').pop()); return d ? send(res, 200, d) : send(res, 404, { error: 'Pemain tidak ditemukan' }); }
     if (p === '/api/compare') return send(res, 200, (q.ids || '').split(',').filter(Boolean).slice(0, 3).map(playerDetail).filter(Boolean));
+    // Terapkan Susunan Terbaik ke taktik FM (formasi + peran ip/oop per slot) lewat Teknik Oda — dry = pratinjau tanpa menulis
+    if (p === '/api/taktik/terapkan' && req.method === 'POST') {
+      const b = await body(req), f = String(b.formation || '4-3-3'), slots = E.FORMATIONS[f];
+      if (!slots) return send(res, 400, { error: 'Formasi tidak dikenal' });
+      try {
+        const x = E.bestXI(DB.players.filter(y => y.club === myClub()), f);
+        const players = (x.xi || []).map(s => (s.pick ? s.pick.name : null));
+        const r = await TO.apply({ formation: f, asSlots: slots, roleName: id => (E.ROLES.find(z => z.id === id) || { name: id }).name, dry: !!b.dry, players });
+        if (!b.dry) logLine('INFO', `taktik ke FM: ${f} · ${r.applied || 0}/${r.total || 0} peran${r.formChanged ? ' + formasi' : ''}${r.failed && r.failed.length ? ' · gagal ' + r.failed.length : ''}`);
+        return send(res, 200, r);
+      } catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+    }
     if (p === '/api/bestxi') { const c = q.club || myClub(); return send(res, 200, E.bestXI(DB.players.filter(x => x.club === c), q.formation || '4-3-3')); }
     if (p === '/api/formations') return send(res, 200, Object.keys(E.FORMATIONS));
     if (p === '/api/guide') return send(res, 200, Object.keys(GD.G).map(k => ({ ...GD.forPosition(k, E.ATTR_LABEL), ladder: GD.LADDER })));

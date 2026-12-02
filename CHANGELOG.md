@@ -2,6 +2,9 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.29 — 2 Des 2026
+- **Susunan Terbaik → 📋 Cara pasang di FM:** formasi FM yang dipilih plus daftar posisi → peran → pemain, bisa disalin. Pemasangan otomatis lewat Teknik Oda belum bisa karena Oda belum menyertakan jalur tulis formasi/peran yang terverifikasi (diuji, ditolak `yol-dogrulanmadi`, taktik tidak berubah). Kode formasi/peran FM sudah dipetakan (`lib/taktikoda.js`) untuk saat Oda mendukungnya.
+
 ## 27.1.28 — 2 Des 2026
 - **Baru — Terapkan jadwal harian ke FM (ala Teknik Oda)** di halaman Latihan: pilih *Minggu ini*, *Beberapa minggu*, *Setengah musim* atau *Semusim penuh*, lihat **Pratinjau** sesi yang akan diganti, lalu **Terapkan**. Ditulis lewat plugin Teknik Oda per slot; Oda menolak sendiri hari laga, minggu yang dikunci FM, dan slot yang berubah sejak dibaca. Ada **↩️ Batalkan terakhir**.
 - **Baru — Push Latihan** (profil pemain & kartu Izin & Klausul): peran latihan sesuai posisi, fokus tambahan, dan intensitas tercepat ke PA, dipasang lewat Teknik Oda. Bukan cheat, tersedia di semua mode.

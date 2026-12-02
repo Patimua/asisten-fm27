@@ -567,6 +567,7 @@ async function pXI(page) {
   const sel = localStorage.getItem('xi') || '4-3-3';
   page.innerHTML = `<div class="page-head"><div><h1>Susunan Terbaik</h1><p>Asisten memilih XI terbaik berdasarkan rating peran & keakraban posisi</p></div>
   <div class="chips">${forms.map(f => `<button class="chip ${f === sel ? 'on' : ''}" data-f="${f}">${f}</button>`).join('')}</div></div>
+  <div class="row-flex" style="justify-content:flex-end;margin:-6px 0 12px;gap:10px"><button class="btn primary" id="xiFM">📋 Cara pasang di FM</button></div>
   <div class="grid g-main"><div class="card"><div id="pitch">${loading()}</div></div><div class="grid" style="align-content:start" id="xiSide"></div></div>`;
   const load = async f => {
     localStorage.setItem('xi', f);
@@ -578,6 +579,17 @@ async function pXI(page) {
     <div class="card"><h3>Cadangan Ideal</h3><div class="list">${x.bench.map(b => `<div class="li" data-id="${b.id}"><span class="badge pos">${esc(b.for)}</span><div class="grow"><b>${esc(b.name)}</b></div><span class="score ${sCls(b.score)}">${Math.round(b.score)}</span></div>`).join('')}</div></div>`;
   };
   page.querySelectorAll('.chips .chip').forEach(b => b.onclick = () => { page.querySelectorAll('.chips .chip').forEach(x => x.classList.toggle('on', x === b)); load(b.dataset.f); });
+  // Teknik Oda belum menyertakan jalur tulis formasi/peran yang terverifikasi → panduan pasang manual (tanpa menulis ke FM)
+  $('#xiFM').onclick = async () => {
+    const f = localStorage.getItem('xi') || '4-3-3', x = await api('/api/bestxi?formation=' + encodeURIComponent(f));
+    const FMF = { '4-3-3': '4-3-3 DM Lebar', '4-2-3-1': '4-2-3-1 DM Lebar', '4-4-2': '4-4-2', '3-5-2': '3-5-2', '3-4-3': '3-4-3', '4-1-4-1': '4-1-4-1 DM' };
+    const side = s => s.x < 45 ? ' kiri' : s.x > 55 ? ' kanan' : '';
+    const rows = x.xi.map(s => `<tr><td>${esc(s.pos)}${side(s)}</td><td><b>${esc(s.role)}</b></td><td>${s.pick ? esc(s.pick.name) : '—'}</td></tr>`).join('');
+    const txt = `Taktik FM: formasi ${FMF[f] || f}\n` + x.xi.map(s => `${s.pos}${side(s)}: ${s.role} — ${s.pick ? s.pick.name : '-'}`).join('\n');
+    if (await ask({ icon: '📋', title: 'Pasang ' + f + ' di FM', ok: 'Salin daftar', cancel: 'Tutup', body: `<ol style="margin:0 0 8px 18px;line-height:1.6"><li>FM → <b>Taktik</b> → formasi <b>${esc(FMF[f] || f)}</b>.</li><li>Klik tiap posisi → pilih peran di bawah (menguasai bola).</li><li>Seret pemain ke posisinya.</li></ol><table class="tbl" style="font-size:13px"><thead><tr><th>Posisi</th><th>Peran</th><th>Pemain</th></tr></thead><tbody>${rows}</tbody></table><p class="muted" style="font-size:12px;margin:8px 0 0">Pemasangan otomatis belum bisa: Teknik Oda belum menyertakan jalur tulis formasi/peran yang terverifikasi pembuatnya.</p>` })) {
+      try { await navigator.clipboard.writeText(txt); toast('📋 Daftar disalin'); } catch { toast('Gagal menyalin'); }
+    }
+  };
   load(sel);
 }
 
