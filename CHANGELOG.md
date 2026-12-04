@@ -2,6 +2,20 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.31 — 4 Des 2026
+- **Menu samping ala Teknik Oda:** kartu klub (peringkat & poin) di atas, lalu Kantor · **Pertandingan** (Pertandingan berikutnya, Taktik, Latihan, Catatan pertandingan, Kalender) · **Tim** (Skuad, Medis, Kontrak, Akademi, Analisis) · **Transfer** (Pemanduan bakat, Basis data) · **Klub** (Musim, Klub, Staf) · Pusat Cheat & Pengaturan di bawah. Halaman sejenis tampil sebagai tab di atas halaman.
+- **Baru — Kalender:** laga berikutnya, posisi liga, 5 laga terakhir, laga mendatang, hasil + pencetak gol, klasemen.
+- **Baru — Catatan pertandingan:** laga terakhir dalam angka (xG, tembakan, penguasaan, umpan…), dari mana tembakan datang, yang baik / kurang, saran, ringkasan FM, grafik xG, pola berulang, tren 5/10/38/100 laga, catatan per laga, riwayat 100 laga.
+- **Baru — Pertandingan berikutnya, Medis, Kontrak, Musim, Klub** dari data Teknik Oda & skuad.
+- **Push CA→PA kini bertahap, tidak instan:** Halus 10% ±30 hari, Ringan 25% ±60 hari, Maks 50% ±120 hari game; CA naik sedikit demi sedikit tiap hari, atribut berkembang lewat latihan FM. Centang "Naikkan atribut juga" dihapus. Daftar push yang berjalan + tombol Batal.
+- **Pusat Cheat dirapikan:** kelompok Pemain · Klub & Board · Kontrak & Transfer · Staf · Lainnya. Tab **Tim: Aksi Cepat** (kekompakan, hapus larangan/cedera/ketidakpuasan, kebahagiaan latihan, kondisi 100%, ubah semua moral). Dihapus dari tampilan: Manajer Disukai, Mode Comeback, Klub Terima Tawaran, Klub Superstar, Edit Atribut, Hancurkan Tim.
+- **Saklar Atribut tanpa filter** (matikan attribute masking FM) dan **Hapus hutang** (saldo minus → 0).
+- **Profil pemain → ✏️ Editor** (dulu ⚡ Cheat) dengan kartu baru **🎯 Posisi & Trait**: pilih posisi, *Isi trait yang cocok* sesuai atribut pemain, atur sendiri, terapkan ke FM.
+- **Template Pemain baru:** kartu dengan CA/PA, bilah Teknik/Mental/Fisik, pasang langsung ke pemain; 8 template bawaan per posisi.
+- **Profil → Peran & Posisi lebih ringkas** (satu baris per posisi, peran terbaik dalam kisi).
+- **Notifikasi update:** Asisten memeriksa rilis baru di GitHub saat dibuka (dan tiap 6 jam) lalu menawarkan **Unduh Update**.
+- Termasuk semua perubahan 27.1.30 (Taktik ala FM di Susunan Terbaik).
+
 ## 27.1.30 — 4 Des 2026
 - **Baru — Taktik ala FM di Susunan Terbaik:** taktik rekomendasi (gaya paling cocok dengan skuad, mentalitas, formasi tanpa bola) dan tombol **➕ Taktik Baru** dengan alur seperti "Buat Taktik Baru" FM27 (gaya → formasi menguasai bola → formasi tanpa bola, lengkap dengan gambar bentuk bertahan). Tombol **🎓 Cara terapkan di FM** membuka tutorial 9 langkah bergambar seperti layar FM: daftar gaya, gambar formasi, mentalitas, lapangan berkode peran (menguasai & tanpa bola) beserta pemain, dan **semua kartu Instruksi Tim** (18 menguasai bola + 9 tanpa bola, termasuk yang default).
 - **Push CA→PA pemain dibatasi maksimal 50%** per klik (tombol Cepat 75% & Instan 100% dihapus; server ikut membatasi). Push staf tidak berubah.

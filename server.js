@@ -23,11 +23,20 @@ const TPL_DIR = () => path.join(DATA_DIR, 'template');
 const TPL_ALL20 = () => { const a = {}; for (const g of ['technical', 'mental', 'physical', 'goalkeeping', 'hidden']) for (const k of E.GROUPS[g]) a[k] = 20; a.InjuryProneness = 1; a.Dirtiness = 1; return a; };
 const TPL_BUILTIN = { 'perfect-20': () => ({ name: 'Perfect 20', builtin: true, ca: 200, pa: 200, attrs: TPL_ALL20(), feet: [20, 20], pers: [20, 20, 20, 20, 20, 20, 20, 1], traits: null, pos: null, info: '49 atribut 20 · CA/PA 200 · kepribadian teladan · tersembunyi terbaik' }) };
 const tplFile = id => path.join(TPL_DIR(), String(id).replace(/[^a-z0-9-]/gi, '') + '.json');
+// Template bawaan per posisi: atribut kunci posisi (bobot E.POSITIONS) tinggi, sisanya wajar; kiper memakai atribut kiper
+const TPL_POS = { 'pos-gk': ['GK', 'Kiper Elite'], 'pos-dc': ['DC', 'Bek Tengah Tembok'], 'pos-fb': ['FB', 'Bek Sayap Modern'], 'pos-dm': ['DM', 'Gelandang Jangkar'], 'pos-mc': ['MC', 'Gelandang Pengatur'], 'pos-amc': ['AMC', 'Playmaker Kreatif'], 'pos-w': ['W', 'Winger Lincah'], 'pos-st': ['ST', 'Penyerang Klinis'] };
+for (const [id, [pos, name]] of Object.entries(TPL_POS)) TPL_BUILTIN[id] = () => {
+  const w = E.POSITIONS[pos].w, a = {}; const gk = pos === 'GK';
+  for (const g of ['technical', 'mental', 'physical', 'goalkeeping']) for (const k of E.GROUPS[g]) a[k] = g === 'goalkeeping' ? (gk ? 14 : 1) : (gk && g === 'technical' ? 8 : 12);
+  for (const [k, v] of Object.entries(w)) a[k] = v >= 4 ? 20 : v >= 3 ? 19 : v >= 2 ? 17 : 16;
+  Object.assign(a, { Consistency: 18, ImportantMatches: 18, Versatility: 14, InjuryProneness: 3, Dirtiness: 4, Determination: 18, NaturalFitness: 17 });
+  const ca = Math.min(200, Math.max(120, RC.rca(E, a, pos) || 170)); return { name, builtin: true, ca, pa: Math.max(ca, 190), attrs: a, feet: null, pers: [18, 18, 15, 16, 18, 16, 16, 3], traits: null, pos: null, posLabel: E.POSITIONS[pos].label, info: E.POSITIONS[pos].label + ' · atribut kunci 17–20 · kepribadian profesional · matikan CA/PA agar diskalakan ke pemain' };
+};
 function tplGet(id) { if (TPL_BUILTIN[id]) return TPL_BUILTIN[id](); return readJSON(tplFile(id), null); }
 function tplList() {
   let files = []; try { files = fs.readdirSync(TPL_DIR()).filter(f => f.endsWith('.json')); } catch { }
   const own = files.map(f => { const t = readJSON(path.join(TPL_DIR(), f), null); return t && { id: f.slice(0, -5), name: t.name, ca: t.ca, pa: t.pa, from: t.from || null, at: t.at || null, pos: t.posLabel || null, traits: t.traits && t.traits !== '0' ? 1 : 0 }; }).filter(Boolean);
-  return [...Object.keys(TPL_BUILTIN).map(id => { const t = TPL_BUILTIN[id](); return { id, name: t.name, ca: t.ca, pa: t.pa, builtin: true, info: t.info }; }), ...own.sort((a, b) => String(b.at).localeCompare(String(a.at)))];
+  return [...Object.keys(TPL_BUILTIN).map(id => { const t = TPL_BUILTIN[id](); return { id, name: t.name, ca: t.ca, pa: t.pa, builtin: true, info: t.info, pos: t.posLabel || null }; }), ...own.sort((a, b) => String(b.at).localeCompare(String(a.at)))];
 }
 let PR_BUSY = false; const PR_SENT = new Map(); // pengaman: satu minggu per kirim, tidak kirim ulang minggu yang sama < 3 menit
 const KT = require('./lib/kantor');
@@ -708,6 +717,29 @@ setInterval(async () => {
   try { await CH.legendTick(); } catch (e) { logLine('WARN', 'legenda: ' + e.message); }
   finally { youthBusy = false; }
 }, 30000);
+// Push CA→PA bertahap: CA naik linear selama PUSH_DAYS hari game sampai target (maks 50% jarak). Tidak ada lompatan instan.
+const PUSH_DAYS = 90, PUSH_DAYS_BY = { halus: 30, ringan: 60, sedang: 120 }; let pushBusy = false;
+function pushWant(x, gd) { const d = Math.max(0, (Date.parse(gd) - Date.parse(x.from)) / 864e5); return Math.min(x.target, x.start + Math.floor((x.target - x.start) * Math.min(1, d / x.days))); }
+setInterval(async () => {
+  if (pushBusy || VS.locked()) return; let F; try { if (!DB.meta || !DB.meta.gameDate || modeNow() !== 'sandbox') return; F = cfile('push-ca.json'); } catch { return; }
+  const st = readJSON(F, { plans: {} }), gd = DB.meta.gameDate, list = Object.values(st.plans || {}); if (!list.length) return;
+  pushBusy = true;
+  try { const due = list.map(x => ({ uid: x.uid, want: pushWant(x, gd) })).filter(x => x.want > (st.plans[x.uid].done || st.plans[x.uid].start)); if (due.length) { const r = await CH.pushStep(due); for (const x of due) st.plans[x.uid].done = x.want; }
+    for (const x of list) if ((st.plans[x.uid].done || 0) >= x.target) delete st.plans[x.uid]; fs.writeFileSync(F, JSON.stringify(st)); }
+  catch (e) { logLine('WARN', 'push bertahap: ' + e.message); } finally { pushBusy = false; }
+}, 30000);
+// Update aplikasi: rilis terbaru di github.com/Patimua/asisten-fm27 (cache 6 jam). Tidak mengirim data pengguna apa pun.
+let APP_UPD = null, APP_UPD_AT = 0;
+const verCmp = (a, b) => { const x = String(a).replace(/^v/, '').split('.').map(Number), y = String(b).replace(/^v/, '').split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; };
+async function appUpdate(force) {
+  if (!force && APP_UPD && Date.now() - APP_UPD_AT < 6 * 3600e3) return APP_UPD;
+  const r = await fetch('https://api.github.com/repos/Patimua/asisten-fm27/releases/latest', { headers: { 'User-Agent': 'Asisten-FM27', Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error('GitHub ' + r.status);
+  const j = await r.json(), latest = String(j.tag_name || '').replace(/^v/, ''), setup = (j.assets || []).find(x => /setup.*.exe$/i.test(x.name)) || (j.assets || []).find(x => /.exe$/i.test(x.name));
+  APP_UPD = { current: APP.version, latest, newer: !!latest && verCmp(latest, APP.version) > 0, name: j.name || ('Asisten FM27 v' + latest), notes: String(j.body || '').slice(0, 4000), url: j.html_url, asset: setup ? { name: setup.name, size: setup.size } : null, at: j.published_at };
+  APP_UPD_AT = Date.now(); return APP_UPD;
+}
+setTimeout(() => appUpdate().catch(() => {}), 8000);
 function resolveScope(s) {
   const pool = s.kind === 'S' ? DB.staff : DB.players;
   const maxAge = s.maxAge ? Number(s.maxAge) : 999, minAge = s.minAge ? Number(s.minAge) : 0;
@@ -1078,6 +1110,10 @@ const server = http.createServer(async (req, res) => {
       try { const f = await CH.clubFinance(ids); return send(res, 200, { club, balance: f.balance, transfer: f.transfer, wageBudget: f.wageBudget, wageBill: f.wageBill }); } catch (e) { return send(res, 200, { club, error: e.message }); }
     }
     if (p === '/api/cheat/scope') { const s = resolveScope(q); return send(res, 200, { count: s.length, sample: s.slice(0, 5).map(x => x.name) }); }
+    if (p === '/api/app-update') { // cek rilis terbaru Asisten di GitHub (publik); POST {open:1} membuka halaman unduhan
+      if (req.method === 'POST') { const u = APP_UPD && APP_UPD.url; if (!u || !u.startsWith('https://github.com/Patimua/asisten-fm27/')) return send(res, 400, { error: 'Tautan update tidak tersedia' }); require('child_process').spawn('cmd.exe', ['/c', 'start', '', u], { windowsHide: true, detached: true, stdio: 'ignore' }).unref(); return send(res, 200, { ok: true }); }
+      try { return send(res, 200, await appUpdate(q.force === '1')); } catch (e) { return send(res, 200, { current: APP.version, error: e.message }); }
+    }
     if (p === '/api/versi') { try { return send(res, 200, await VS.status(q.force === '1')); } catch (e) { return send(res, 200, { app: APP, mode: 'error', msg: e.message }); } }
     // Hancurkan tim: target = klub tertentu atau semua klub di liga (liga tim senior); klub saya selalu dilewati.
     // Unlockables bawaan FM (semua pemain tertarik, tak bisa dipecat, scouting tanpa batas, masking)
@@ -1169,6 +1205,26 @@ const server = http.createServer(async (req, res) => {
       try { const r = await CH.destroyTeam(targets.map(x => x.id), Number(b.factor), { lockPA: !!b.lockPA, hidden: b.hidden !== false, pers: b.pers !== false, full: !!b.full }, t === 'div' ? 'liga ' + v : v); logLine('INFO', `destroy ${t}=${v}: ${r.players} pemain mental ${r.mentalBefore}→${r.mentalAfter} CA ${r.caBefore}→${r.caAfter}`); return send(res, 200, { ...r, clubs: clubs.length }); }
       catch (e) { return send(res, 500, { error: e.message }); }
     }
+    if (p === '/api/oda/ofis') { // data Teknik Oda untuk Kalender, Catatan pertandingan, Pertandingan berikutnya, Medis, Musim, Klub
+      try {
+        const src = LT.findSrc(LOCAL, myClub()), o = src ? readJSON(src.ofis, null) : null;
+        if (!o) return send(res, 200, { ok: false, error: 'Data Teknik Oda belum ada. Buka Teknik Oda dan FM dengan save ini.' });
+        let hist = []; if (q.hafiza) { try { const h = readJSON(path.join(src.dir, 'mac-hafiza.json'), []); hist = (Array.isArray(h) ? h : []).map(m => ({ tarih: m.tarih, rakip: m.rakip, evde: m.evde, turnuva: m.turnuva, atilan: m.atilan, yenilen: m.yenilen, sonuc: m.sonuc, biz: m.biz && { xg: m.biz.xg, sut: m.biz.sut, isabet: m.biz.isabet, top: m.biz.top }, on: m.on && { xg: m.on.xg, sut: m.on.sut, isabet: m.on.isabet, top: m.on.top } })); } catch { } }
+        const strip = a => (a || []).map(m => { const c = JSON.parse(JSON.stringify(m)); for (const s of ['biz', 'on']) if (c[s] && c[s].pas) { delete c[s].pas.ag; } return c; });
+        const pick = ['lig', 'ligSira', 'medyaSira', 'dizilis', 'kaptan', 'hedef', 'tablo', 'fikstur', 'siradaki', 'sakatlar', 'macBilgi', 'xgTablo', 'cezalilar', 'guven', 'beklenti', 'menajer', 'oyunTarihi', 'taktik', 'rapor'];
+        const out = { ok: true, club: myClub(), gameDate: DB.meta && DB.meta.gameDate }; for (const k of pick) out[k] = o[k];
+        out.analiz = strip(o.analiz); out.hafiza = hist; return send(res, 200, out);
+      } catch (e) { return send(res, 500, { error: e.message }); }
+    }
+    if (p === '/api/push') { // rencana push CA bertahap: GET daftar, POST {batal: uid | 'semua'}
+      const F = cfile('push-ca.json'), st = readJSON(F, { plans: {} }); st.plans = st.plans || {};
+      if (req.method === 'POST') { const b = await body(req); if (b.batal === 'semua') st.plans = {}; else delete st.plans[Number(b.batal)]; fs.writeFileSync(F, JSON.stringify(st)); }
+      const gd = DB.meta && DB.meta.gameDate;
+      const rows = Object.values(st.plans).map(x => { const pl = DB.byId && DB.byId.get(x.uid); const now = pl ? pl.ca : (x.done || x.start); const end = new Date(Date.parse(x.from) + x.days * 864e5).toISOString().slice(0, 10);
+        return { uid: x.uid, name: pl ? pl.name : 'UID ' + x.uid, club: pl && pl.club, start: x.start, target: x.target, now, pa: pl && pl.pa, from: x.from, end, want: gd ? pushWant(x, gd) : x.start, pct: Math.round(Math.max(0, Math.min(1, ((x.done || x.start) - x.start) / Math.max(1, x.target - x.start))) * 100) }; })
+        .sort((a, b) => a.name.localeCompare(b.name));
+      return send(res, 200, { rows, days: PUSH_DAYS, gameDate: gd, mode: modeNow() });
+    }
     if (p === '/api/cheat/run' && req.method === 'POST') {
       const vs = await VS.status().catch(() => null);
       if (vs && vs.mode === 'terkunci') return send(res, 423, { error: vs.msg });
@@ -1180,7 +1236,7 @@ const server = http.createServer(async (req, res) => {
       const gk = new Set(people.filter(x => x._bp === 'GK').map(x => x.id));
       const a = b.action, P = b.params || {};
       let r;
-      if (a === 'push') r = await CH.pushCA(uids, P.stage, !!P.withAttrs, gk);
+      if (a === 'push') { const pl = await CH.pushPlan(uids, P.stage), F = cfile('push-ca.json'), st = readJSON(F, { plans: {} }), gd = (DB.meta && DB.meta.gameDate) || new Date().toISOString().slice(0, 10); for (const x of pl) { const o = st.plans[x.uid]; if (o) { x.start = o.start; x.target = Math.max(o.target, Math.min(x.pa, o.start + Math.max(1, Math.round((x.pa - o.start) * x.frac)))); x.from = o.from; x.done = o.done; } st.plans[x.uid] = { uid: x.uid, start: x.start, target: x.target, from: x.from || gd, days: Math.max(o ? o.days || 0 : 0, PUSH_DAYS_BY[P.stage] || PUSH_DAYS), done: x.done }; } fs.writeFileSync(F, JSON.stringify(st)); r = { ok: pl.length, players: pl.length, gradual: true, days: PUSH_DAYS_BY[P.stage] || PUSH_DAYS, avgGain: pl.length ? Math.round(pl.reduce((s, x) => s + x.target - x.start, 0) / pl.length * 10) / 10 : 0 }; }
       else if (a === 'pa') r = await CH.setPA(uids, Number(P.value || 200));
       else if (a === 'ca') r = await CH.setCA(uids, Number(P.value), P.withAttrs !== false, gk);
       else if (a === 'hidden') r = await CH.hiddenBest(uids);
@@ -1281,6 +1337,17 @@ const server = http.createServer(async (req, res) => {
       return send(res, 400, { error: 'aksi?' });
     }
     if (p.startsWith('/api/template/')) { const t = tplGet(p.split('/').pop()); return t ? send(res, 200, t) : send(res, 404, { error: 'Template tidak ditemukan' }); }
+    if (p.startsWith('/api/trait/')) { // trait pemain: GET (sekarang + saran per posisi), POST {bits} tulis ke FM
+      const TR = require('./lib/trait'); const x = DB.byId.get(Number(p.split('/').pop())); if (!x) return send(res, 404, { error: 'Pemain tidak ditemukan' });
+      if (req.method === 'POST') {
+        if (!MD.allows(modeNow(), 'cond', { op: 'trait', kind: 'P' })) return send(res, 403, { error: MD.denyMsg(modeNow(), 'Ubah trait'), modeLock: true });
+        const vs = await VS.status().catch(() => null); if (vs && vs.mode === 'terkunci') return send(res, 423, { error: vs.msg });
+        const b = await body(req); try { return send(res, 200, await CH.setTraits(x.id, (b.bits || []).map(Number))); } catch (e) { return send(res, 500, { error: e.message }); }
+      }
+      let attrs = x.attrs || {}, cur = null; try { const lv = await CH.live(x.id); if (lv) { if (lv.attrs) attrs = lv.attrs; if (lv.traitsHex != null) cur = TR.decode(BigInt('0x' + lv.traitsHex)); } } catch { }
+      const pos = E.POSITIONS[q.pos] ? q.pos : x._bp;
+      return send(res, 200, { pos, foot: x.foot, cur, live: cur != null, suggest: TR.suggest(pos, x.foot, attrs), list: TR.LIST.map(([bit, en, id]) => ({ bit, en, id, bad: TR.BAD.has(bit) })), positions: Object.keys(E.POSITIONS).map(k => [k, E.POSITIONS[k].label]) });
+    }
     if (p.startsWith('/api/rca/')) { // RCA per posisi + pratinjau High CA weight (tanpa menulis apa pun)
       const x = DB.byId.get(Number(p.split('/').pop())); if (!x) return send(res, 404, { error: 'Pemain tidak ditemukan' });
       let attrs = x.attrs || {}; try { const lv = await CH.live(x.id); if (lv && lv.attrs) attrs = lv.attrs; } catch { }
