@@ -15,6 +15,7 @@ const PT = require('./lib/pahamtaktik');
 const PL = require('./lib/pushlatih');
 const LO = require('./lib/latihanoda');
 const TO = require('./lib/taktikoda');
+const GY = require('./lib/gaya');
 const SB = require('./lib/bayangan');
 const RC = require('./lib/rca');
 // Template pemain (data/template/*.json) + preset bawaan
@@ -960,6 +961,21 @@ const server = http.createServer(async (req, res) => {
         if (!b.dry) logLine('INFO', `taktik ke FM: ${f} · ${r.applied || 0}/${r.total || 0} peran${r.formChanged ? ' + formasi' : ''}${r.failed && r.failed.length ? ' · gagal ' + r.failed.length : ''}`);
         return send(res, 200, r);
       } catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+    }
+    // Buat Taktik Baru ala FM27: daftar gaya (+ kecocokan skuad), formasi per gaya (+ kekuatan XI), susunan & instruksi
+    if (p === '/api/taktik/gaya') {
+      const mine = DB.players.filter(y => y.club === myClub()), fits = GY.fit(mine);
+      const styles = GY.STYLES.map(s => ({ ...s, w: undefined, roles: undefined, fit: (fits.find(f => f.id === s.id) || {}).score }));
+      const ranked = styles.filter(s => s.fit != null).sort((a, b) => b.fit - a.fit).slice(0, 3).map(s => s.id);
+      const st = q.style && GY.STYLES.find(s => s.id === q.style);
+      const forms = st ? st.forms.map(f => ({ id: f, fm: GY.FM_NAME[f], strength: E.bestXI(mine, f, GY.slotsFor(E, st, f)).strength, oop: GY.OOP_OF[f] })) : null;
+      let tactic = null;
+      if (st && q.formation && E.FORMATIONS[q.formation]) {
+        const x = E.bestXI(mine, q.formation, GY.slotsFor(E, st, q.formation));
+        x.xi.forEach(s => { s.oopRole = (GY.OOP_ROLE[s.pos] || ['', ''])[st.press ? 0 : 1]; });
+        tactic = { ...x, style: st.name, styleId: st.id, fm: GY.FM_NAME[q.formation], oop: q.oop || (GY.OOP_OF[q.formation] || [])[st.oopPick] || (GY.OOP_OF[q.formation] || [])[0], ip: st.ip, oopIns: st.oop };
+      }
+      return send(res, 200, { styles, suggested: ranked, forms, tactic });
     }
     if (p === '/api/bestxi') { const c = q.club || myClub(); return send(res, 200, E.bestXI(DB.players.filter(x => x.club === c), q.formation || '4-3-3')); }
     if (p === '/api/formations') return send(res, 200, Object.keys(E.FORMATIONS));

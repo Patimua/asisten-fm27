@@ -91,6 +91,7 @@ const ROUTES = [
   { sec: 'Tim' },
   { id: 'skuad', hint: 'Semua pemain klub Anda', name: 'Skuad', icon: 'shirt', fn: pSkuad },
   { id: 'xi', hint: 'Formasi & susunan terbaik', name: 'Susunan Terbaik', icon: 'xi', fn: pXI },
+  { id: 'taktik', hint: 'Buat taktik baru ala FM: gaya, formasi, peran & cara pasang', name: 'Buat Taktik', icon: 'xi', fn: pTaktik },
   { id: 'akademi', hint: 'Pemain muda & potensinya', name: 'Akademi', icon: 'youth', fn: pAkademi },
   { sec: 'Pasar' },
   { id: 'scout', hint: 'Cari pemain di seluruh database', name: 'Scouting', icon: 'scout', fn: pScout },
@@ -567,7 +568,7 @@ async function pXI(page) {
   const sel = localStorage.getItem('xi') || '4-3-3';
   page.innerHTML = `<div class="page-head"><div><h1>Susunan Terbaik</h1><p>Asisten memilih XI terbaik berdasarkan rating peran & keakraban posisi</p></div>
   <div class="chips">${forms.map(f => `<button class="chip ${f === sel ? 'on' : ''}" data-f="${f}">${f}</button>`).join('')}</div></div>
-  <div class="row-flex" style="justify-content:flex-end;margin:-6px 0 12px;gap:10px"><button class="btn primary" id="xiFM">📋 Cara pasang di FM</button></div>
+  <div class="row-flex" style="justify-content:flex-end;margin:-6px 0 12px;gap:10px"><button class="btn" id="xiFM">📋 Cara pasang di FM</button><a class="btn primary" href="#taktik">➕ Buat Taktik Baru</a></div>
   <div class="grid g-main"><div class="card"><div id="pitch">${loading()}</div></div><div class="grid" style="align-content:start" id="xiSide"></div></div>`;
   const load = async f => {
     localStorage.setItem('xi', f);
@@ -591,6 +592,69 @@ async function pXI(page) {
     }
   };
   load(sel);
+}
+
+// ---------- Buat Taktik Baru (alur seperti "Buat Taktik Baru" FM27) ----------
+async function pTaktik(page) {
+  const S = (() => { try { return JSON.parse(localStorage.getItem('tkWiz') || '{}'); } catch { return {}; } })();
+  const save = () => { try { localStorage.setItem('tkWiz', JSON.stringify(S)); } catch { } };
+  let step = S.step || 1, base = await api('/api/taktik/gaya');
+  const mini = slots => `<div class="tk-mini">${(slots || []).map(s => `<i style="left:${s.x}%;top:${s.y}%"></i>`).join('')}</div>`;
+  const steps = ['Gaya Taktis', 'Formasi - Saat Menguasai Bola', 'Formasi - Saat Kehilangan Penguasaan Bola'];
+  const shell = (title, list, side, foot) => `<div class="page-head"><div><h1>${title}</h1><p>Buat Taktik Baru · alur sama seperti di FM, disesuaikan dengan skuad Anda</p></div></div>
+    <div class="tk-wiz"><div class="card tk-steps"><b>Buat Taktik Baru</b>${steps.map((t, i) => `<div class="${i + 1 === step ? 'on' : ''}${i + 1 < step ? ' done' : ''}">${i + 1}. ${t}</div>`).join('')}</div>
+    <div class="card tk-list">${list}</div><div class="card tk-side">${side}</div></div><div class="row-flex tk-foot">${foot}</div>`;
+  const draw = async () => {
+    save();
+    if (step === 1) {
+      const st = base.styles.find(s => s.id === S.style) || base.styles.find(s => s.id === base.suggested[0]) || base.styles[0]; S.style = st.id;
+      page.innerHTML = shell('Pilih Gaya Taktik', base.styles.map(s => `<label class="tk-opt${s.id === st.id ? ' on' : ''}"><input type="radio" name="tkS" value="${s.id}"${s.id === st.id ? ' checked' : ''}><div><b>${esc(s.name)}</b>${s.pts.map(t => `<small>• ${esc(t)}</small>`).join('')}</div>${base.suggested.includes(s.id) ? '<span class="tk-sug">Disarankan 👍</span>' : ''}${s.fit != null ? `<span class="tk-fit" title="Kecocokan skuad Anda">${s.fit}</span>` : ''}</label>`).join(''),
+        `<div class="row-flex" style="justify-content:space-between"><h3 style="margin:0">${esc(st.name)}</h3><span>${st.tags.map(t => `<span class="badge">${esc(t)}</span>`).join(' ')}</span></div><p>${esc(st.desc)}</p>
+        <h4>Masukan Staf</h4>${st.plus.map(t => `<div class="tk-pm good">+ ${esc(t)}</div>`).join('')}${st.minus.map(t => `<div class="tk-pm bad">− ${esc(t)}</div>`).join('')}
+        ${st.fit != null ? `<p class="muted" style="font-size:12.5px">Kecocokan dengan atribut 16 pemain senior terbaik Anda: <b>${st.fit}</b>/100</p>` : ''}
+        ${st.ip.length ? `<h4>Saat Menguasai Bola</h4><ul>${st.ip.map(t => `<li>${esc(t)}</li>`).join('')}</ul><h4>Saat Tidak Menguasai Bola</h4><ul>${st.oop.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`,
+        '<a class="btn" href="#xi">Batal</a><button class="btn primary" id="tkNext">Formasi (Saat Menguasai Bola) →</button>');
+      page.querySelectorAll('[name=tkS]').forEach(r => r.onchange = () => { S.style = r.value; S.formation = null; S.oop = null; draw(); });
+    } else if (step === 2) {
+      const d = await api('/api/taktik/gaya?style=' + S.style), best = d.forms.slice().sort((a, b) => b.strength - a.strength)[0];
+      if (!d.forms.some(f => f.id === S.formation)) S.formation = best.id;
+      const fx = await api('/api/taktik/gaya?style=' + S.style + '&formation=' + S.formation);
+      page.innerHTML = shell('Pilih Formasi (Saat Menguasai Bola)', d.forms.map(f => `<label class="tk-opt${f.id === S.formation ? ' on' : ''}"><input type="radio" name="tkF" value="${f.id}"${f.id === S.formation ? ' checked' : ''}><div><b>${esc(f.fm)}</b><small>Kekuatan XI dari skuad Anda: ${f.strength}</small></div>${f.id === best.id ? '<span class="tk-sug">Terkuat 👍</span>' : '<span class="tk-sug muted">Disarankan</span>'}</label>`).join(''),
+        `<h3 style="margin:0 0 8px">${esc(fx.tactic.fm)}</h3><div class="pitch tk-pitch"><div class="box t"></div><div class="box b"></div>${fx.tactic.xi.map(s => `<div class="slot" style="left:${s.x}%;top:${s.y}%"><span class="score ${sCls(s.pick ? s.pick.score : 0)}">${s.pick ? Math.round(s.pick.score) : '–'}</span><b>${esc(s.pick ? s.pick.name : '?')}</b><small>${esc(s.role)}</small></div>`).join('')}</div>`,
+        '<button class="btn" id="tkBack">‹</button><button class="btn primary" id="tkNext">Formasi (Saat Kehilangan Penguasaan Bola) →</button>');
+      page.querySelectorAll('[name=tkF]').forEach(r => r.onchange = () => { S.formation = r.value; S.oop = null; draw(); });
+    } else if (step === 3) {
+      const d = await api('/api/taktik/gaya?style=' + S.style + '&formation=' + S.formation), opts = (d.forms.find(f => f.id === S.formation) || {}).oop || [];
+      if (!opts.includes(S.oop)) S.oop = d.tactic.oop;
+      page.innerHTML = shell('Pilih Formasi (Saat Kehilangan Penguasaan Bola)', opts.map(o => `<label class="tk-opt${o === S.oop ? ' on' : ''}"><input type="radio" name="tkO" value="${esc(o)}"${o === S.oop ? ' checked' : ''}><div><b>${esc(o)}</b><small>${o === d.tactic.oop ? 'Paling cocok dengan gaya ini' : 'Alternatif'}</small></div><span class="tk-sug">Disarankan 👍</span></label>`).join(''),
+        `<div class="grid g2"><div><h4>${esc(d.tactic.fm)}</h4><small class="muted">Saat Menguasai Bola</small></div><div><h4>${esc(S.oop)}</h4><small class="muted">Saat Tidak Menguasai Bola</small></div></div><p class="muted" style="font-size:12.5px">Bentuk tanpa bola mengikuti pilihan ini di FM; peran tanpa bola per posisi ada di hasil.</p>`,
+        '<button class="btn" id="tkBack">‹</button><button class="btn primary" id="tkNext">Konfirmasi</button>');
+      page.querySelectorAll('[name=tkO]').forEach(r => r.onchange = () => { S.oop = r.value; draw(); });
+    } else {
+      const d = await api('/api/taktik/gaya?style=' + S.style + '&formation=' + S.formation + '&oop=' + encodeURIComponent(S.oop || '')), t = d.tactic;
+      const side = s => s.x < 45 ? ' kiri' : s.x > 55 ? ' kanan' : '';
+      page.innerHTML = `<div class="page-head"><div><h1>${esc(t.style)} · ${esc(t.fm)}</h1><p>Tanpa bola: ${esc(t.oop)} · kekuatan XI ${t.strength}</p></div><div class="row-flex"><button class="btn" id="tkRe">↺ Ubah</button><button class="btn primary" id="tkHow">📋 Cara pasang di FM</button></div></div>
+        <div class="grid g-main"><div class="card"><div class="pitch"><div class="box t"></div><div class="box b"></div>${t.xi.map(s => `<div class="slot ${s.pick && !s.pick.natural ? 'nonnat' : ''}" style="left:${s.x}%;top:${s.y}%" ${s.pick ? `data-id="${s.pick.id}"` : ''}><span class="score ${sCls(s.pick ? s.pick.score : 0)}">${s.pick ? Math.round(s.pick.score) : '–'}</span><b>${esc(s.pick ? s.pick.name : '?')}</b><small>${esc(s.role)}</small></div>`).join('')}</div></div>
+        <div class="grid" style="align-content:start"><div class="card"><h3>Instruksi Saat Menguasai Bola</h3>${t.ip.length ? '<ul>' + t.ip.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '<p class="muted">Atur sendiri (Mulai dari Nol).</p>'}</div>
+        <div class="card"><h3>Instruksi Saat Tidak Menguasai Bola</h3>${t.oopIns.length ? '<ul>' + t.oopIns.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '<p class="muted">Atur sendiri.</p>'}</div>
+        <div class="card"><h3>Peran per Posisi</h3><table class="tbl" style="font-size:13px"><thead><tr><th>Posisi</th><th>Menguasai bola</th><th>Tanpa bola</th><th>Pemain</th></tr></thead><tbody>${t.xi.map(s => `<tr><td>${esc(s.pos + side(s))}</td><td><b>${esc(s.role)}</b></td><td>${esc(s.oopRole)}</td><td>${esc(s.pick ? s.pick.name : '—')}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+      page.querySelectorAll('.slot[data-id]').forEach(e => e.onclick = () => openPlayer(Number(e.dataset.id)));
+      $('#tkRe').onclick = () => { step = 1; draw(); };
+      const how = async () => {
+        const txt = [`Taktik: ${t.style} · ${t.fm} (tanpa bola: ${t.oop})`, '1. FM → Taktik → pilih slot taktik kosong → Buat Taktik Baru', `2. Gaya Taktis: ${t.style}`, `3. Formasi Saat Menguasai Bola: ${t.fm}`, `4. Formasi Saat Kehilangan Penguasaan Bola: ${t.oop}`, '5. Konfirmasi, lalu atur peran & pemain:', ...t.xi.map(s => `   ${s.pos}${side(s)}: ${s.role} / ${s.oopRole} — ${s.pick ? s.pick.name : '-'}`), '6. Instruksi Tim (cek sudah sesuai preset):', ...t.ip.map(x => '   + ' + x), ...t.oopIns.map(x => '   − ' + x)].join('\n');
+        if (await ask({ icon: '📋', title: 'Cara pasang ' + t.style + ' di FM', ok: 'Salin langkah', cancel: 'Tutup', body: `<ol style="margin:0 0 10px 18px;line-height:1.7"><li>FM → <b>Taktik</b> → pilih slot taktik kosong (taktik lama tetap aman) → <b>Buat Taktik Baru</b>.</li><li>Gaya Taktis: <b>${esc(t.style)}</b>.</li><li>Formasi Saat Menguasai Bola: <b>${esc(t.fm)}</b> (tab Disarankan / Semua).</li><li>Formasi Saat Kehilangan Penguasaan Bola: <b>${esc(t.oop)}</b> → <b>Konfirmasi</b>.</li><li>Klik tiap posisi → pilih peran, lalu seret pemain:</li></ol><table class="tbl" style="font-size:12.5px"><thead><tr><th>Posisi</th><th>Peran</th><th>Tanpa bola</th><th>Pemain</th></tr></thead><tbody>${t.xi.map(s => `<tr><td>${esc(s.pos + side(s))}</td><td><b>${esc(s.role)}</b></td><td>${esc(s.oopRole)}</td><td>${esc(s.pick ? s.pick.name : '—')}</td></tr>`).join('')}</tbody></table>${t.ip.length ? `<p style="margin:10px 0 4px"><b>6. Instruksi Tim</b> — biasanya sudah terisi oleh gaya; cek:</p><p class="muted" style="font-size:12.5px;margin:0">Menguasai bola: ${t.ip.map(esc).join(' · ')}<br>Tanpa bola: ${t.oopIns.map(esc).join(' · ')}</p>` : ''}` })) {
+          try { await navigator.clipboard.writeText(txt); toast('📋 Langkah disalin'); } catch { toast('Gagal menyalin'); }
+        }
+      };
+      $('#tkHow').onclick = how;
+      if (S.justDone) { S.justDone = false; save(); how(); }
+    }
+    const nx = $('#tkNext'), bk = $('#tkBack');
+    if (nx) nx.onclick = () => { step++; if (step === 4) S.justDone = true; draw(); };
+    if (bk) bk.onclick = () => { step--; draw(); };
+    S.step = step; save();
+  };
+  await draw();
 }
 
 // ---------- Akademi ----------
@@ -1094,7 +1158,7 @@ async function openPlayer(id) {
         </div>
       </div>${status()}`;
     }
-    if (tab === 'cheat') return `<div class="grid g2"><div class="card"><h3>🚀 Push CA → PA <small>CA ${p.ca} → PA ${p.pa}</small></h3><div class="stage-row">${STAGE_BTNS.map(([k, n, pct], i) => `<button class="stage s${i}" data-pstage="${k}"><b>${n}</b><small>${pct}</small></button>`).join('')}</div><label class="chk"><input type="checkbox" id="pWith" checked> Naikkan atribut juga</label></div><div class="card"><h3>Aksi Cepat</h3><div class="row-flex"><button class="btn" data-pq="pa">PA → 200</button><button class="btn" data-pq="hidden">Tersembunyi terbaik</button><button class="btn" data-pq="pers">Kepribadian teladan</button><button class="btn" data-pq="perpanjang">Kontrak +5 th</button><button class="btn" data-pq="gaji">Gaji −50%</button><button class="btn" data-pc="cedera">Pulihkan cedera</button><button class="btn" data-pc="ban">Hapus larangan</button><button class="btn" data-pc="bahagia">Bikin bahagia</button><button class="btn" data-pcit="1" title="Kewarganegaraan kedua negara liga klub Anda (Inggris untuk Premier League) — tidak perlu izin kerja & tidak dihitung non-UE">🛂 Lolos izin kerja & non-UE</button><button class="btn" data-pc="klausul">Hapus klausul rilis</button><button class="btn" data-pc="trait" title="Buang trait buruk dan pasang trait yang cocok dengan posisi & kakinya">🎯 Push trait</button><button class="btn sm" data-plat="1" title="Pasang latihan individu tercepat ke PA: peran latihan, fokus tambahan, intensitas (lewat Teknik Oda)">🏋️ Push latihan</button><button class="btn" data-preg="8,19,0">Daftarkan ke semua kompetisi</button><button class="btn" data-plove="1">❤️ Suka pada saya</button><button class="btn" data-prel="1">🤝 Klausul rilis ${money(relFeeGet())}</button></div><p class="muted" style="font-size:12.5px;margin:12px 0 0">Tip: di tab Ringkasan, klik angka atribut mana pun untuk mengubahnya langsung.</p></div></div>`;
+    if (tab === 'cheat') return `<div class="grid g2"><div class="card"><h3>🚀 Push CA → PA <small>CA ${p.ca} → PA ${p.pa}</small></h3><div class="stage-row">${PSTAGE_BTNS.map(([k, n, pct], i) => `<button class="stage s${i}" data-pstage="${k}"><b>${n}</b><small>${pct}</small></button>`).join('')}</div><label class="chk"><input type="checkbox" id="pWith" checked> Naikkan atribut juga</label></div><div class="card"><h3>Aksi Cepat</h3><div class="row-flex"><button class="btn" data-pq="pa">PA → 200</button><button class="btn" data-pq="hidden">Tersembunyi terbaik</button><button class="btn" data-pq="pers">Kepribadian teladan</button><button class="btn" data-pq="perpanjang">Kontrak +5 th</button><button class="btn" data-pq="gaji">Gaji −50%</button><button class="btn" data-pc="cedera">Pulihkan cedera</button><button class="btn" data-pc="ban">Hapus larangan</button><button class="btn" data-pc="bahagia">Bikin bahagia</button><button class="btn" data-pcit="1" title="Kewarganegaraan kedua negara liga klub Anda (Inggris untuk Premier League) — tidak perlu izin kerja & tidak dihitung non-UE">🛂 Lolos izin kerja & non-UE</button><button class="btn" data-pc="klausul">Hapus klausul rilis</button><button class="btn" data-pc="trait" title="Buang trait buruk dan pasang trait yang cocok dengan posisi & kakinya">🎯 Push trait</button><button class="btn sm" data-plat="1" title="Pasang latihan individu tercepat ke PA: peran latihan, fokus tambahan, intensitas (lewat Teknik Oda)">🏋️ Push latihan</button><button class="btn" data-preg="8,19,0">Daftarkan ke semua kompetisi</button><button class="btn" data-plove="1">❤️ Suka pada saya</button><button class="btn" data-prel="1">🤝 Klausul rilis ${money(relFeeGet())}</button></div><p class="muted" style="font-size:12.5px;margin:12px 0 0">Tip: di tab Ringkasan, klik angka atribut mana pun untuk mengubahnya langsung.</p></div></div>`;
     if (tab === 'analisis') { const proj = (p.paProj || paProject(p.raw, p.ca, p.pa, isGK)); const pv = paView && proj; return `<div class="grid g2"><div class="card">${paBar(proj)}<h3>Grafik Atribut${pv ? paLg() : ''}</h3>${pv ? fmRadar(proj, isGK, p.raw) : fmRadar(p.raw, isGK)}</div>
       <div class="card"><h3>Standar ${esc(p.assess?.posName || '')}</h3><p style="margin:0 0 10px">Level saat ini: <b>${esc(p.assess?.tier || '—')}</b></p>
       ${p.assess && p.assess.gaps.length ? `<p class="muted" style="margin:0 0 8px">Agar kelas dunia, atribut kunci ini perlu mencapai 16:</p>${p.assess.gaps.map(g => `<div class="fm-attr"><span>${esc(g.label)}</span><b class="${aCls(g.v)}">${g.v} → ${g.need}</b></div>`).join('')}` : '<div class="advice">Semua atribut kunci sudah di level kelas dunia.</div>'}
@@ -1463,6 +1527,8 @@ async function runCheat(action, scope, params, confirmTxt) {
   } catch (e) { toast('Gagal: ' + e.message); return null; }
 }
 window.runCheat = runCheat;
+// Push CA→PA pemain dibatasi maksimal 50% jarak CA→PA per klik (permintaan pengguna 4 Des)
+const PSTAGE_BTNS = [['halus', 'Halus', '10%'], ['ringan', 'Ringan', '25%'], ['sedang', 'Maks', '50%']];
 const STAGE_BTNS = [['halus', 'Halus', '10%'], ['ringan', 'Ringan', '25%'], ['sedang', 'Sedang', '50%'], ['cepat', 'Cepat', '75%'], ['instan', 'Instan', '100%']];
 
 async function pCheat(page) {
@@ -1482,8 +1548,8 @@ async function pCheat(page) {
       <div class="field"><label>Usia maks</label><input id="scMax" type="number" placeholder="mis. 21"></div>
     </div></div>
   <div id="actP"><h3 class="sec-h">2 · Aksi Pemain</h3><div class="grid g2">
-    <div class="card"><h3>🚀 Push CA → PA <small>pilih kecepatan</small></h3><p class="muted" style="margin:0 0 12px;font-size:13px">Menaikkan kemampuan saat ini mendekati potensi. Persentase = porsi jarak CA→PA yang ditutup sekali klik. Bisa diklik berulang untuk naik bertahap.</p>
-      <div class="stage-row">${STAGE_BTNS.map(([k, n, pct], i) => `<button class="stage s${i}" data-stage="${k}"><b>${n}</b><small>${pct}</small></button>`).join('')}</div>
+    <div class="card"><h3>🚀 Push CA → PA <small>pilih kecepatan</small></h3><p class="muted" style="margin:0 0 12px;font-size:13px">Menaikkan kemampuan saat ini mendekati potensi. Persentase = porsi jarak CA→PA yang ditutup sekali klik (maksimal 50%). Bisa diklik berulang untuk naik bertahap.</p>
+      <div class="stage-row">${PSTAGE_BTNS.map(([k, n, pct], i) => `<button class="stage s${i}" data-stage="${k}"><b>${n}</b><small>${pct}</small></button>`).join('')}</div>
       <label class="chk"><input type="checkbox" id="withAttrs" checked> Naikkan atribut juga (langsung terlihat). Tanpa ini, atribut naik perlahan lewat latihan.</label></div>
     <div class="card"><h3>💎 Potensi (PA)</h3><p class="muted" style="margin:0 0 12px;font-size:13px">Tetapkan potensi maksimal. 200 = batas tertinggi FM.</p>
       <div class="row-flex"><input id="paVal" type="number" value="200" min="1" max="200" class="inp" style="width:90px"><button class="btn primary" id="paBtn">Terapkan PA</button></div>
