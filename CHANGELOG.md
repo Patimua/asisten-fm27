@@ -3,7 +3,7 @@
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
 ## 27.1.30 — 4 Des 2026
-- **Baru — Buat Taktik (menu Tim, juga tombol di Susunan Terbaik):** alur sama seperti "Buat Taktik Baru" FM27 — 1) pilih **Gaya Taktis** (11 gaya FM, 3 teratas ditandai *Disarankan* dari atribut skuad Anda), 2) **Formasi saat menguasai bola** (kekuatan XI tiap formasi), 3) **Formasi saat kehilangan bola**. Setelah Konfirmasi muncul **panduan pasang** yang disesuaikan: langkah di FM, peran menguasai bola & tanpa bola per posisi, pemain, dan instruksi tim gaya itu; bisa disalin.
+- **Baru — Taktik ala FM di Susunan Terbaik:** taktik rekomendasi (gaya paling cocok dengan skuad, mentalitas, formasi tanpa bola) dan tombol **➕ Taktik Baru** dengan alur seperti "Buat Taktik Baru" FM27 (gaya → formasi menguasai bola → formasi tanpa bola, lengkap dengan gambar bentuk bertahan). Tombol **🎓 Cara terapkan di FM** membuka tutorial 9 langkah bergambar seperti layar FM: daftar gaya, gambar formasi, mentalitas, lapangan berkode peran (menguasai & tanpa bola) beserta pemain, dan **semua kartu Instruksi Tim** (18 menguasai bola + 9 tanpa bola, termasuk yang default).
 - **Push CA→PA pemain dibatasi maksimal 50%** per klik (tombol Cepat 75% & Instan 100% dihapus; server ikut membatasi). Push staf tidak berubah.
 
 ## 27.1.29 — 2 Des 2026

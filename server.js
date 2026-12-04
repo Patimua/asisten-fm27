@@ -965,17 +965,19 @@ const server = http.createServer(async (req, res) => {
     // Buat Taktik Baru ala FM27: daftar gaya (+ kecocokan skuad), formasi per gaya (+ kekuatan XI), susunan & instruksi
     if (p === '/api/taktik/gaya') {
       const mine = DB.players.filter(y => y.club === myClub()), fits = GY.fit(mine);
-      const styles = GY.STYLES.map(s => ({ ...s, w: undefined, roles: undefined, fit: (fits.find(f => f.id === s.id) || {}).score }));
-      const ranked = styles.filter(s => s.fit != null).sort((a, b) => b.fit - a.fit).slice(0, 3).map(s => s.id);
-      const st = q.style && GY.STYLES.find(s => s.id === q.style);
-      const forms = st ? st.forms.map(f => ({ id: f, fm: GY.FM_NAME[f], strength: E.bestXI(mine, f, GY.slotsFor(E, st, f)).strength, oop: GY.OOP_OF[f] })) : null;
+      const styles = GY.STYLES.map(s => { const I = GY.instructions(s.id); return { ...s, w: undefined, roles: undefined, fit: (fits.find(f => f.id === s.id) || {}).score, mental: I.mental, ipChg: I.ip.filter(x => !x.def), oopChg: I.oop.filter(x => !x.def) }; });
+      const ranked = styles.filter(s => s.fit != null).sort((a, b) => b.fit - a.fit).map(s => s.id);
+      let st = q.style && GY.STYLES.find(s => s.id === q.style);
+      if (!st && q.formation) st = GY.STYLES.find(s => s.id === ranked.find(id => (GY.STYLES.find(x => x.id === id) || {}).forms.includes(q.formation))) || GY.STYLES.find(s => s.id === ranked[0]); // taktik rekomendasi
+      const forms = st ? st.forms.map(f => ({ id: f, fm: GY.FM_NAME[f], strength: E.bestXI(mine, f, GY.slotsFor(E, st, f)).strength, oop: (GY.OOP_OF[f] || []).map(n => ({ name: n, shape: GY.OOP_SHAPES[n] || [] })) })) : null;
       let tactic = null;
       if (st && q.formation && E.FORMATIONS[q.formation]) {
-        const x = E.bestXI(mine, q.formation, GY.slotsFor(E, st, q.formation));
-        x.xi.forEach(s => { s.oopRole = (GY.OOP_ROLE[s.pos] || ['', ''])[st.press ? 0 : 1]; });
-        tactic = { ...x, style: st.name, styleId: st.id, fm: GY.FM_NAME[q.formation], oop: q.oop || (GY.OOP_OF[q.formation] || [])[st.oopPick] || (GY.OOP_OF[q.formation] || [])[0], ip: st.ip, oopIns: st.oop };
+        const x = E.bestXI(mine, q.formation, GY.slotsFor(E, st, q.formation)), oops = GY.OOP_OF[q.formation] || [];
+        const oop = oops.includes(q.oop) ? q.oop : oops[st.oopPick] || oops[0], I = GY.instructions(st.id);
+        x.xi.forEach(s => { s.oopRole = (GY.OOP_ROLE[s.pos] || ['', ''])[st.press ? 0 : 1]; s.ipCode = GY.IP_CODE[s.roleId] || s.pos; s.oopCode = (GY.OOP_CODE[s.pos] || [s.pos, s.pos])[st.press ? 0 : 1]; });
+        tactic = { ...x, style: st.name, styleId: st.id, fm: GY.FM_NAME[q.formation], oop, oopShape: GY.OOP_SHAPES[oop] || [], mental: I.mental, ins: I, press: st.press };
       }
-      return send(res, 200, { styles, suggested: ranked, forms, tactic });
+      return send(res, 200, { styles, suggested: ranked.slice(0, 3), forms, tactic, styleId: st ? st.id : null });
     }
     if (p === '/api/bestxi') { const c = q.club || myClub(); return send(res, 200, E.bestXI(DB.players.filter(x => x.club === c), q.formation || '4-3-3')); }
     if (p === '/api/formations') return send(res, 200, Object.keys(E.FORMATIONS));

@@ -91,7 +91,6 @@ const ROUTES = [
   { sec: 'Tim' },
   { id: 'skuad', hint: 'Semua pemain klub Anda', name: 'Skuad', icon: 'shirt', fn: pSkuad },
   { id: 'xi', hint: 'Formasi & susunan terbaik', name: 'Susunan Terbaik', icon: 'xi', fn: pXI },
-  { id: 'taktik', hint: 'Buat taktik baru ala FM: gaya, formasi, peran & cara pasang', name: 'Buat Taktik', icon: 'xi', fn: pTaktik },
   { id: 'akademi', hint: 'Pemain muda & potensinya', name: 'Akademi', icon: 'youth', fn: pAkademi },
   { sec: 'Pasar' },
   { id: 'scout', hint: 'Cari pemain di seluruh database', name: 'Scouting', icon: 'scout', fn: pScout },
@@ -563,16 +562,18 @@ async function pSkuad(page) {
 }
 
 // ---------- Best XI ----------
+let XI_T = null;
 async function pXI(page) {
   const forms = await api('/api/formations');
   const sel = localStorage.getItem('xi') || '4-3-3';
   page.innerHTML = `<div class="page-head"><div><h1>Susunan Terbaik</h1><p>Asisten memilih XI terbaik berdasarkan rating peran & keakraban posisi</p></div>
   <div class="chips">${forms.map(f => `<button class="chip ${f === sel ? 'on' : ''}" data-f="${f}">${f}</button>`).join('')}</div></div>
-  <div class="row-flex" style="justify-content:flex-end;margin:-6px 0 12px;gap:10px"><button class="btn" id="xiFM">📋 Cara pasang di FM</button><a class="btn primary" href="#taktik">➕ Buat Taktik Baru</a></div>
+  <div class="row-flex" style="justify-content:flex-end;margin:-6px 0 12px;gap:10px"><span class="muted" id="xiStyle" style="font-size:13px"></span><button class="btn" id="xiNew">➕ Taktik Baru</button><button class="btn primary" id="xiFM">🎓 Cara terapkan di FM</button></div>
   <div class="grid g-main"><div class="card"><div id="pitch">${loading()}</div></div><div class="grid" style="align-content:start" id="xiSide"></div></div>`;
   const load = async f => {
     localStorage.setItem('xi', f);
-    const x = await api('/api/bestxi?formation=' + encodeURIComponent(f));
+    const g = await api('/api/taktik/gaya?formation=' + encodeURIComponent(f)), x = g.tactic; XI_T = { t: x, styles: g.styles };
+    const xs = $('#xiStyle'); if (xs) xs.innerHTML = `Taktik rekomendasi: <b>${esc(x.style)}</b> · mentalitas ${esc(x.mental)} · tanpa bola ${esc(x.oop)}`;
     $('#pitch').innerHTML = `<div class="pitch"><div class="box t"></div><div class="box b"></div>${x.xi.map(s => `<div class="slot ${s.pick && !s.pick.natural ? 'nonnat' : ''}" style="left:${s.x}%;top:${s.y}%" ${s.pick ? `data-id="${s.pick.id}"` : ''}><div class="disc">${s.pick ? Math.round(s.pick.score) : '–'}</div><div class="nm">${esc(s.pick ? s.pick.name : 'Kosong')}</div><div class="rl">${esc(s.role)}</div></div>`).join('')}</div>`;
     const weak = [...x.xi].filter(s => s.pick).sort((a, b) => a.pick.score - b.pick.score).slice(0, 3);
     $('#xiSide').innerHTML = `<div class="card hero stat"><div class="k">Kekuatan XI</div><div class="v">${x.strength}</div><div class="s">Formasi ${esc(x.formation)} · lingkaran oranye = bukan posisi natural</div></div>
@@ -580,28 +581,90 @@ async function pXI(page) {
     <div class="card"><h3>Cadangan Ideal</h3><div class="list">${x.bench.map(b => `<div class="li" data-id="${b.id}"><span class="badge pos">${esc(b.for)}</span><div class="grow"><b>${esc(b.name)}</b></div><span class="score ${sCls(b.score)}">${Math.round(b.score)}</span></div>`).join('')}</div></div>`;
   };
   page.querySelectorAll('.chips .chip').forEach(b => b.onclick = () => { page.querySelectorAll('.chips .chip').forEach(x => x.classList.toggle('on', x === b)); load(b.dataset.f); });
-  // Teknik Oda belum menyertakan jalur tulis formasi/peran yang terverifikasi → panduan pasang manual (tanpa menulis ke FM)
-  $('#xiFM').onclick = async () => {
-    const f = localStorage.getItem('xi') || '4-3-3', x = await api('/api/bestxi?formation=' + encodeURIComponent(f));
-    const FMF = { '4-3-3': '4-3-3 DM Lebar', '4-2-3-1': '4-2-3-1 DM Lebar', '4-4-2': '4-4-2', '3-5-2': '3-5-2', '3-4-3': '3-4-3', '4-1-4-1': '4-1-4-1 DM' };
-    const side = s => s.x < 45 ? ' kiri' : s.x > 55 ? ' kanan' : '';
-    const rows = x.xi.map(s => `<tr><td>${esc(s.pos)}${side(s)}</td><td><b>${esc(s.role)}</b></td><td>${s.pick ? esc(s.pick.name) : '—'}</td></tr>`).join('');
-    const txt = `Taktik FM: formasi ${FMF[f] || f}\n` + x.xi.map(s => `${s.pos}${side(s)}: ${s.role} — ${s.pick ? s.pick.name : '-'}`).join('\n');
-    if (await ask({ icon: '📋', title: 'Pasang ' + f + ' di FM', ok: 'Salin daftar', cancel: 'Tutup', body: `<ol style="margin:0 0 8px 18px;line-height:1.6"><li>FM → <b>Taktik</b> → formasi <b>${esc(FMF[f] || f)}</b>.</li><li>Klik tiap posisi → pilih peran di bawah (menguasai bola).</li><li>Seret pemain ke posisinya.</li></ol><table class="tbl" style="font-size:13px"><thead><tr><th>Posisi</th><th>Peran</th><th>Pemain</th></tr></thead><tbody>${rows}</tbody></table><p class="muted" style="font-size:12px;margin:8px 0 0">Pemasangan otomatis belum bisa: Teknik Oda belum menyertakan jalur tulis formasi/peran yang terverifikasi pembuatnya.</p>` })) {
-      try { await navigator.clipboard.writeText(txt); toast('📋 Daftar disalin'); } catch { toast('Gagal menyalin'); }
-    }
-  };
+  $('#xiFM').onclick = () => { if (XI_T) tkTutor(XI_T.t, XI_T.styles); };
+  $('#xiNew').onclick = () => tkWizard(page, () => pXI(page));
   load(sel);
 }
 
-// ---------- Buat Taktik Baru (alur seperti "Buat Taktik Baru" FM27) ----------
-async function pTaktik(page) {
+// ---------- Taktik ala FM27: lapangan berkode peran, kartu Instruksi Tim, tutorial pasang, wizard Taktik Baru ----------
+const TK_ICO = {
+  umpan: '<path d="M6 30h34M6 22h28M6 14h22M6 38h16"/><path d="M36 26l6 4-6 4M30 18l6 4-6 4"/>',
+  tempo: '<path d="M8 36a18 18 0 0 1 36 0"/><path d="M26 36l8-12"/><circle cx="26" cy="36" r="2.5"/>',
+  lebar: '<path d="M8 12v28M44 12v28M12 26h28"/><path d="M16 22l-4 4 4 4M36 22l4 4-4 4"/>',
+  transisi: '<circle cx="26" cy="26" r="4"/><path d="M26 6v10M26 36v10M6 26h10M36 26h10"/><path d="M22 10l4-4 4 4M22 42l4 4 4-4"/>',
+  kreatif: '<circle cx="26" cy="26" r="9"/><path d="M26 17v18M17 26h18"/><path d="M10 12l3 3M42 12l-3 3M10 40l3-3M42 40l-3-3"/>',
+  jam: '<circle cx="26" cy="28" r="15"/><path d="M26 28V18M26 28l7 4M22 8h8"/>',
+  bendera: '<path d="M14 44V8"/><path d="M14 10h20l-5 7 5 7H14"/><path d="M36 34l6-6M36 28l6 6"/>',
+  sabar: '<path d="M6 40l10-14 10 8 10-16 10 10"/><circle cx="16" cy="26" r="2"/><circle cx="36" cy="18" r="2"/>',
+  gawang: '<path d="M8 14h36v14H8z"/><path d="M26 44V30M22 34l4-4 4 4"/>',
+  silang: '<path d="M8 16h36v20H8z"/><path d="M10 34c10-16 22-16 32-4"/><path d="M38 28l4 2-1 4"/>',
+  dribel: '<circle cx="12" cy="36" r="3"/><path d="M15 34l6-6 6 4 6-8 8-6"/><path d="M36 14l6 0 0 6"/><path d="M20 18l4 4M28 26l4-4"/>',
+  lapangan: '<rect x="6" y="10" width="40" height="32" rx="2"/><path d="M26 10v32"/><circle cx="26" cy="26" r="6"/>',
+  progres: '<rect x="6" y="10" width="40" height="32" rx="2"/><path d="M12 20h22M12 26h26M12 32h22"/><path d="M34 16l6 4-6 4M36 28l6 4-6 4"/>',
+  terima: '<path d="M8 34c8-14 18-18 30-16"/><path d="M34 14l6 4-5 5"/><rect x="34" y="28" width="10" height="10" rx="2"/><circle cx="14" cy="38" r="3"/>',
+  buildup: '<circle cx="26" cy="12" r="3"/><circle cx="12" cy="26" r="3"/><circle cx="40" cy="26" r="3"/><circle cx="26" cy="40" r="3"/><path d="M26 37V15M15 26h22"/>',
+  gawangkecil: '<path d="M10 12h32v16H10z"/><path d="M18 40l4-8M26 42v-10M34 40l-4-8"/>',
+  kecepatan: '<path d="M26 8v30M18 16l8-8 8 8M18 26l8-8 8 8"/><path d="M14 42h24"/>',
+  target: '<rect x="6" y="10" width="40" height="32" rx="2"/><rect x="8" y="20" width="8" height="12" fill="currentColor" opacity=".5"/><path d="M26 10v32"/>',
+  garis: '<rect x="12" y="8" width="28" height="36" rx="2"/><path d="M8 16h36" stroke-width="3"/>',
+  lini: '<rect x="8" y="12" width="36" height="28" rx="2"/><circle cx="16" cy="24" r="2"/><circle cx="24" cy="24" r="2"/><circle cx="32" cy="24" r="2"/><circle cx="40" cy="24" r="2"/>',
+  perilaku: '<rect x="8" y="12" width="36" height="28" rx="2"/><path d="M12 26h28" stroke-dasharray="3 3"/><circle cx="18" cy="26" r="2"/><circle cx="34" cy="26" r="2"/>',
+  pemicu: '<circle cx="26" cy="34" r="4"/><path d="M26 8v12M20 14l6-6 6 6M12 20l6 6M40 20l-6 6"/>',
+  transisiB: '<rect x="16" y="6" width="20" height="40" rx="2"/><path d="M20 30l6-6 6 6M20 22l6-6 6 6"/>',
+  tekel: '<path d="M8 26l6-6v12zM18 26l6-6v12zM28 26l6-6v12z"/><path d="M36 22h10v8H36z"/>',
+  cegah: '<path d="M10 12h32"/><path d="M26 16v16M18 24l8 8 8-8"/><path d="M14 38l6 6M20 38l-6 6"/>',
+  perangkap: '<rect x="16" y="6" width="20" height="40" rx="2"/><rect x="20" y="12" width="12" height="28" rx="1"/>',
+  silangB: '<path d="M8 36c6-10 30-10 36 0"/><circle cx="20" cy="30" r="2"/><circle cx="32" cy="30" r="2"/><path d="M10 18l6 6M16 18l-6 6M36 18l6 6M42 18l-6 6"/>',
+};
+const tkIcon = k => `<svg viewBox="0 0 52 52" width="58" height="58" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TK_ICO[k] || TK_ICO.lapangan}</svg>`;
+// Lapangan taktik ala FM: titik/pil dengan kode peran (+ nama pemain)
+function tkPitch(slots, o = {}) {
+  return `<div class="tk-fmpitch${o.small ? ' sm' : ''}"><div class="tk-box t"></div><div class="tk-box b"></div><div class="tk-half"></div><div class="tk-circle"></div>${slots.map(s => `<div class="tk-dot${s.hl ? ' hl' : ''}" style="left:${s.x}%;top:${s.y}%">${o.dots ? '<i></i>' : `<span class="tk-pill${s.pos === 'GK' ? ' gk' : ''}">${esc(s.code || s.pos)}</span>${s.name ? `<small>${esc(s.name)}</small>` : ''}`}</div>`).join('')}</div>`;
+}
+// Kartu Instruksi Tim ala FM (semua kartu, nilai default ditandai redup)
+const tkTiles = list => `<div class="tk-tiles">${list.map(i => `<div class="tk-tile${i.def ? ' def' : ' chg'}" title="${i.def ? 'Default FM' : 'Diubah oleh gaya ini'}"><b>${esc(i.t)}</b><div class="ico">${tkIcon(i.ico)}</div><span>${esc(i.v)}</span></div>`).join('')}</div>`;
+const tkSide = s => (s.x < 45 ? ' kiri' : s.x > 55 ? ' kanan' : '');
+const tkShort = n => { const p = String(n || '').split(' '); return p.length > 1 ? p[p.length - 1] : n; };
+
+// Tutorial pasang di FM — langkah demi langkah dengan gambar seperti layar FM
+async function tkTutor(t, styles) {
+  const stObj = (styles || []).find(s => s.id === t.styleId) || { name: t.style, pts: [] };
+  const ipSlots = t.xi.map(s => ({ x: s.x, y: s.y, pos: s.pos, code: s.ipCode, name: s.pick ? tkShort(s.pick.name) : '' }));
+  const oopSlots = t.oopShape.map((s, i) => ({ ...s, code: (t.xi.find(z => z.pos === s.pos) || {}).oopCode || s.pos }));
+  const steps = [
+    { h: 'Buka layar Taktik di FM', b: `<div class="tk-bar"><span class="n">1</span><span class="n">2</span><span class="n on">3 + Buat Taktik Baru</span><span class="g">Gaya</span><span class="g">Mentalitas</span></div><p>Di FM buka <b>Taktik</b>. Di kiri atas ada slot taktik <b>1 2 3</b>: pilih slot yang <b>kosong</b> supaya taktik lama tetap aman, lalu pilih <b>Buat Taktik Baru</b>.</p>` },
+    { h: '1. Gaya Taktis', b: `<div class="tk-fmlist">${(styles || [stObj]).map(s => `<div class="tk-fmrow${s.id === t.styleId ? ' on' : ''}"><i></i><div><b>${esc(s.name)}</b>${(s.pts || []).map(p => `<small>• ${esc(p)}</small>`).join('')}</div></div>`).join('')}</div><p>Pilih <b>${esc(t.style)}</b>, lalu tekan <b>Formasi (Saat Menguasai Bola)</b>.</p>` },
+    { h: '2. Formasi — Saat Menguasai Bola', b: `<div class="tk-two"><div class="tk-fmlist"><div class="tk-fmrow on"><i></i><div><b>${esc(t.fm)}</b><small>Disarankan 👍</small></div></div></div><div><h4>${esc(t.fm)}</h4><small class="muted">Saat Menguasai Bola</small>${tkPitch(ipSlots, { dots: true, small: true })}</div></div><p>Pilih <b>${esc(t.fm)}</b> (tab <i>Disarankan</i> atau <i>Semua</i>), lalu <b>Formasi (Saat Kehilangan Penguasaan Bola)</b>.</p>` },
+    { h: '3. Formasi — Saat Kehilangan Penguasaan Bola', b: `<div class="tk-two"><div><h4>${esc(t.fm)}</h4><small class="muted">Saat Menguasai Bola</small>${tkPitch(ipSlots, { dots: true, small: true })}</div><div><h4>${esc(t.oop)}</h4><small class="muted">Saat Tidak Menguasai Bola</small>${tkPitch(oopSlots, { dots: true, small: true })}</div></div><p>Pilih <b>${esc(t.oop)}</b>, lalu tekan <b>Konfirmasi</b>.</p>` },
+    { h: 'Mentalitas', b: `<div class="tk-bar"><span class="n on">${esc(t.style)} · Gaya</span><span class="n on">${esc(t.mental)} · Mentalitas</span></div><p>Di bar atas, pastikan <b>Gaya: ${esc(t.style)}</b> dan <b>Mentalitas: ${esc(t.mental)}</b>.</p>` },
+    { h: 'Bentuk Tim — Saat Menguasai Bola', b: `<div class="tk-two"><div>${tkPitch(ipSlots)}</div><div class="tk-roles">${t.xi.map(s => `<div><span class="tk-pill">${esc(s.ipCode)}</span><b>${esc(s.role)}</b><small>${esc(s.pos + tkSide(s))} · ${esc(s.pick ? s.pick.name : '—')}</small></div>`).join('')}</div></div><p>Tab <b>Bentuk Tim → Saat Menguasai Bola</b>: klik tiap posisi, pilih perannya, lalu seret pemain ke posisinya.</p>` },
+    { h: 'Bentuk Tim — Saat Tidak Menguasai Bola', b: `<div class="tk-two"><div>${tkPitch(oopSlots)}</div><div class="tk-roles">${t.xi.map(s => `<div><span class="tk-pill">${esc(s.oopCode)}</span><b>${esc(s.oopRole)}</b><small>${esc(s.pos + tkSide(s))} · ${esc(s.pick ? s.pick.name : '—')}</small></div>`).join('')}</div></div><p>Tab <b>Saat Tidak Menguasai Bola</b>: atur peran tanpa bola tiap posisi. ${t.press ? 'Gaya ini menekan, jadi pilih varian peran yang menekan.' : 'Gaya ini bertahan rapat, jadi pilih varian peran yang menahan/melacak.'}</p>` },
+    { h: 'Instruksi Tim — Saat Menguasai Bola', b: `${tkTiles(t.ins.ip)}<p><b>Instruksi Tim → Saat Menguasai Bola</b>. Kartu terang = diubah oleh gaya ini; kartu redup = biarkan default. Gaya FM biasanya sudah mengisinya — cocokkan saja.</p>` },
+    { h: 'Instruksi Tim — Saat Tidak Menguasai Bola', b: `${tkTiles(t.ins.oop)}<p><b>Saat Tidak Menguasai Bola</b>: cocokkan kartu di atas. Selesai — taktik siap dipakai.</p>` },
+  ];
+  let i = 0;
+  const ov = document.createElement('div'); ov.className = 'tk-tutor';
+  const draw = () => {
+    ov.innerHTML = `<div class="tk-tbox"><div class="tk-thead"><div><small>Cara pasang di FM · ${esc(t.style)} · ${esc(t.fm)}</small><h2>${esc(steps[i].h)}</h2></div><button class="btn" data-x="1">✕</button></div>
+      <div class="tk-dots">${steps.map((s, k) => `<button class="${k === i ? 'on' : k < i ? 'done' : ''}" data-go="${k}" title="${esc(s.h)}">${k + 1}</button>`).join('')}</div>
+      <div class="tk-tbody">${steps[i].b}</div>
+      <div class="tk-tfoot"><button class="btn" data-p="1"${i ? '' : ' disabled'}>‹ Sebelumnya</button><span class="muted">Langkah ${i + 1} dari ${steps.length}</span>${i < steps.length - 1 ? '<button class="btn primary" data-n="1">Berikutnya ›</button>' : '<button class="btn primary" data-x="1">Selesai ✓</button>'}</div></div>`;
+    ov.querySelectorAll('[data-x]').forEach(b => b.onclick = () => ov.remove());
+    ov.querySelector('[data-p]').onclick = () => { i--; draw(); };
+    const n = ov.querySelector('[data-n]'); if (n) n.onclick = () => { i++; draw(); };
+    ov.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { i = Number(b.dataset.go); draw(); });
+  };
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  document.body.appendChild(ov); draw();
+}
+
+// Wizard Taktik Baru (di dalam halaman Susunan Terbaik), alur sama seperti FM
+async function tkWizard(page, back) {
   const S = (() => { try { return JSON.parse(localStorage.getItem('tkWiz') || '{}'); } catch { return {}; } })();
   const save = () => { try { localStorage.setItem('tkWiz', JSON.stringify(S)); } catch { } };
-  let step = S.step || 1, base = await api('/api/taktik/gaya');
-  const mini = slots => `<div class="tk-mini">${(slots || []).map(s => `<i style="left:${s.x}%;top:${s.y}%"></i>`).join('')}</div>`;
+  let step = 1; const base = await api('/api/taktik/gaya');
   const steps = ['Gaya Taktis', 'Formasi - Saat Menguasai Bola', 'Formasi - Saat Kehilangan Penguasaan Bola'];
-  const shell = (title, list, side, foot) => `<div class="page-head"><div><h1>${title}</h1><p>Buat Taktik Baru · alur sama seperti di FM, disesuaikan dengan skuad Anda</p></div></div>
+  const shell = (title, list, side, foot) => `<div class="page-head"><div><h1>${title}</h1><p>Taktik Baru · alur sama seperti di FM, disesuaikan dengan skuad Anda</p></div></div>
     <div class="tk-wiz"><div class="card tk-steps"><b>Buat Taktik Baru</b>${steps.map((t, i) => `<div class="${i + 1 === step ? 'on' : ''}${i + 1 < step ? ' done' : ''}">${i + 1}. ${t}</div>`).join('')}</div>
     <div class="card tk-list">${list}</div><div class="card tk-side">${side}</div></div><div class="row-flex tk-foot">${foot}</div>`;
   const draw = async () => {
@@ -611,50 +674,51 @@ async function pTaktik(page) {
       page.innerHTML = shell('Pilih Gaya Taktik', base.styles.map(s => `<label class="tk-opt${s.id === st.id ? ' on' : ''}"><input type="radio" name="tkS" value="${s.id}"${s.id === st.id ? ' checked' : ''}><div><b>${esc(s.name)}</b>${s.pts.map(t => `<small>• ${esc(t)}</small>`).join('')}</div>${base.suggested.includes(s.id) ? '<span class="tk-sug">Disarankan 👍</span>' : ''}${s.fit != null ? `<span class="tk-fit" title="Kecocokan skuad Anda">${s.fit}</span>` : ''}</label>`).join(''),
         `<div class="row-flex" style="justify-content:space-between"><h3 style="margin:0">${esc(st.name)}</h3><span>${st.tags.map(t => `<span class="badge">${esc(t)}</span>`).join(' ')}</span></div><p>${esc(st.desc)}</p>
         <h4>Masukan Staf</h4>${st.plus.map(t => `<div class="tk-pm good">+ ${esc(t)}</div>`).join('')}${st.minus.map(t => `<div class="tk-pm bad">− ${esc(t)}</div>`).join('')}
-        ${st.fit != null ? `<p class="muted" style="font-size:12.5px">Kecocokan dengan atribut 16 pemain senior terbaik Anda: <b>${st.fit}</b>/100</p>` : ''}
-        ${st.ip.length ? `<h4>Saat Menguasai Bola</h4><ul>${st.ip.map(t => `<li>${esc(t)}</li>`).join('')}</ul><h4>Saat Tidak Menguasai Bola</h4><ul>${st.oop.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}`,
-        '<a class="btn" href="#xi">Batal</a><button class="btn primary" id="tkNext">Formasi (Saat Menguasai Bola) →</button>');
+        ${st.fit != null ? `<p class="muted" style="font-size:12.5px">Kecocokan dengan atribut 16 pemain senior terbaik Anda: <b>${st.fit}</b>/100 · Mentalitas <b>${esc(st.mental)}</b></p>` : ''}
+        <h4>Saat Menguasai Bola</h4>${st.ipChg.length ? `<ul>${st.ipChg.map(x => `<li>${esc(x.t)}: <b>${esc(x.v)}</b></li>`).join('')}</ul>` : '<p class="muted">Semua default.</p>'}
+        <h4>Saat Tidak Menguasai Bola</h4>${st.oopChg.length ? `<ul>${st.oopChg.map(x => `<li>${esc(x.t)}: <b>${esc(x.v)}</b></li>`).join('')}</ul>` : '<p class="muted">Semua default.</p>'}`,
+        '<button class="btn" id="tkCancel">Batal</button><button class="btn primary" id="tkNext">Formasi (Saat Menguasai Bola) →</button>');
       page.querySelectorAll('[name=tkS]').forEach(r => r.onchange = () => { S.style = r.value; S.formation = null; S.oop = null; draw(); });
     } else if (step === 2) {
       const d = await api('/api/taktik/gaya?style=' + S.style), best = d.forms.slice().sort((a, b) => b.strength - a.strength)[0];
       if (!d.forms.some(f => f.id === S.formation)) S.formation = best.id;
-      const fx = await api('/api/taktik/gaya?style=' + S.style + '&formation=' + S.formation);
+      const fx = await api('/api/taktik/gaya?style=' + S.style + '&formation=' + S.formation), t = fx.tactic;
       page.innerHTML = shell('Pilih Formasi (Saat Menguasai Bola)', d.forms.map(f => `<label class="tk-opt${f.id === S.formation ? ' on' : ''}"><input type="radio" name="tkF" value="${f.id}"${f.id === S.formation ? ' checked' : ''}><div><b>${esc(f.fm)}</b><small>Kekuatan XI dari skuad Anda: ${f.strength}</small></div>${f.id === best.id ? '<span class="tk-sug">Terkuat 👍</span>' : '<span class="tk-sug muted">Disarankan</span>'}</label>`).join(''),
-        `<h3 style="margin:0 0 8px">${esc(fx.tactic.fm)}</h3><div class="pitch tk-pitch"><div class="box t"></div><div class="box b"></div>${fx.tactic.xi.map(s => `<div class="slot" style="left:${s.x}%;top:${s.y}%"><span class="score ${sCls(s.pick ? s.pick.score : 0)}">${s.pick ? Math.round(s.pick.score) : '–'}</span><b>${esc(s.pick ? s.pick.name : '?')}</b><small>${esc(s.role)}</small></div>`).join('')}</div>`,
+        `<div class="tk-two"><div><h4>${esc(t.fm)}</h4><small class="muted">Saat Menguasai Bola</small>${tkPitch(t.xi.map(s => ({ x: s.x, y: s.y, pos: s.pos, code: s.ipCode, name: s.pick ? tkShort(s.pick.name) : '' })), { small: true })}</div><div><h4>Tidak ada formasi</h4><small class="muted">Saat Tidak Menguasai Bola</small>${tkPitch([], { small: true })}</div></div>`,
         '<button class="btn" id="tkBack">‹</button><button class="btn primary" id="tkNext">Formasi (Saat Kehilangan Penguasaan Bola) →</button>');
       page.querySelectorAll('[name=tkF]').forEach(r => r.onchange = () => { S.formation = r.value; S.oop = null; draw(); });
     } else if (step === 3) {
-      const d = await api('/api/taktik/gaya?style=' + S.style + '&formation=' + S.formation), opts = (d.forms.find(f => f.id === S.formation) || {}).oop || [];
-      if (!opts.includes(S.oop)) S.oop = d.tactic.oop;
-      page.innerHTML = shell('Pilih Formasi (Saat Kehilangan Penguasaan Bola)', opts.map(o => `<label class="tk-opt${o === S.oop ? ' on' : ''}"><input type="radio" name="tkO" value="${esc(o)}"${o === S.oop ? ' checked' : ''}><div><b>${esc(o)}</b><small>${o === d.tactic.oop ? 'Paling cocok dengan gaya ini' : 'Alternatif'}</small></div><span class="tk-sug">Disarankan 👍</span></label>`).join(''),
-        `<div class="grid g2"><div><h4>${esc(d.tactic.fm)}</h4><small class="muted">Saat Menguasai Bola</small></div><div><h4>${esc(S.oop)}</h4><small class="muted">Saat Tidak Menguasai Bola</small></div></div><p class="muted" style="font-size:12.5px">Bentuk tanpa bola mengikuti pilihan ini di FM; peran tanpa bola per posisi ada di hasil.</p>`,
+      const d = await api('/api/taktik/gaya?style=' + S.style + '&formation=' + S.formation + '&oop=' + encodeURIComponent(S.oop || '')), t = d.tactic, opts = (d.forms.find(f => f.id === S.formation) || {}).oop || [];
+      if (!opts.some(o => o.name === S.oop)) S.oop = t.oop;
+      const sel = opts.find(o => o.name === S.oop) || opts[0];
+      page.innerHTML = shell('Pilih Formasi (Saat Kehilangan Penguasaan Bola)', opts.map(o => `<label class="tk-opt${o.name === S.oop ? ' on' : ''}"><input type="radio" name="tkO" value="${esc(o.name)}"${o.name === S.oop ? ' checked' : ''}><div class="row-flex" style="gap:12px">${tkPitch(o.shape, { dots: true, small: true, mini: true }).replace('tk-fmpitch sm', 'tk-fmpitch xs')}<div><b>${esc(o.name)}</b><small>${o.name === t.oop ? 'Paling cocok dengan gaya ini' : 'Alternatif'}</small></div></div><span class="tk-sug">Disarankan 👍</span></label>`).join(''),
+        `<div class="tk-two"><div><h4>${esc(t.fm)}</h4><small class="muted">Saat Menguasai Bola</small>${tkPitch(t.xi.map(s => ({ x: s.x, y: s.y, pos: s.pos })), { dots: true, small: true })}</div><div><h4>${esc(sel.name)}</h4><small class="muted">Saat Tidak Menguasai Bola</small>${tkPitch(sel.shape, { dots: true, small: true })}</div></div>`,
         '<button class="btn" id="tkBack">‹</button><button class="btn primary" id="tkNext">Konfirmasi</button>');
       page.querySelectorAll('[name=tkO]').forEach(r => r.onchange = () => { S.oop = r.value; draw(); });
     } else {
-      const d = await api('/api/taktik/gaya?style=' + S.style + '&formation=' + S.formation + '&oop=' + encodeURIComponent(S.oop || '')), t = d.tactic;
-      const side = s => s.x < 45 ? ' kiri' : s.x > 55 ? ' kanan' : '';
-      page.innerHTML = `<div class="page-head"><div><h1>${esc(t.style)} · ${esc(t.fm)}</h1><p>Tanpa bola: ${esc(t.oop)} · kekuatan XI ${t.strength}</p></div><div class="row-flex"><button class="btn" id="tkRe">↺ Ubah</button><button class="btn primary" id="tkHow">📋 Cara pasang di FM</button></div></div>
-        <div class="grid g-main"><div class="card"><div class="pitch"><div class="box t"></div><div class="box b"></div>${t.xi.map(s => `<div class="slot ${s.pick && !s.pick.natural ? 'nonnat' : ''}" style="left:${s.x}%;top:${s.y}%" ${s.pick ? `data-id="${s.pick.id}"` : ''}><span class="score ${sCls(s.pick ? s.pick.score : 0)}">${s.pick ? Math.round(s.pick.score) : '–'}</span><b>${esc(s.pick ? s.pick.name : '?')}</b><small>${esc(s.role)}</small></div>`).join('')}</div></div>
-        <div class="grid" style="align-content:start"><div class="card"><h3>Instruksi Saat Menguasai Bola</h3>${t.ip.length ? '<ul>' + t.ip.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '<p class="muted">Atur sendiri (Mulai dari Nol).</p>'}</div>
-        <div class="card"><h3>Instruksi Saat Tidak Menguasai Bola</h3>${t.oopIns.length ? '<ul>' + t.oopIns.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '<p class="muted">Atur sendiri.</p>'}</div>
-        <div class="card"><h3>Peran per Posisi</h3><table class="tbl" style="font-size:13px"><thead><tr><th>Posisi</th><th>Menguasai bola</th><th>Tanpa bola</th><th>Pemain</th></tr></thead><tbody>${t.xi.map(s => `<tr><td>${esc(s.pos + side(s))}</td><td><b>${esc(s.role)}</b></td><td>${esc(s.oopRole)}</td><td>${esc(s.pick ? s.pick.name : '—')}</td></tr>`).join('')}</tbody></table></div></div></div>`;
-      page.querySelectorAll('.slot[data-id]').forEach(e => e.onclick = () => openPlayer(Number(e.dataset.id)));
-      $('#tkRe').onclick = () => { step = 1; draw(); };
-      const how = async () => {
-        const txt = [`Taktik: ${t.style} · ${t.fm} (tanpa bola: ${t.oop})`, '1. FM → Taktik → pilih slot taktik kosong → Buat Taktik Baru', `2. Gaya Taktis: ${t.style}`, `3. Formasi Saat Menguasai Bola: ${t.fm}`, `4. Formasi Saat Kehilangan Penguasaan Bola: ${t.oop}`, '5. Konfirmasi, lalu atur peran & pemain:', ...t.xi.map(s => `   ${s.pos}${side(s)}: ${s.role} / ${s.oopRole} — ${s.pick ? s.pick.name : '-'}`), '6. Instruksi Tim (cek sudah sesuai preset):', ...t.ip.map(x => '   + ' + x), ...t.oopIns.map(x => '   − ' + x)].join('\n');
-        if (await ask({ icon: '📋', title: 'Cara pasang ' + t.style + ' di FM', ok: 'Salin langkah', cancel: 'Tutup', body: `<ol style="margin:0 0 10px 18px;line-height:1.7"><li>FM → <b>Taktik</b> → pilih slot taktik kosong (taktik lama tetap aman) → <b>Buat Taktik Baru</b>.</li><li>Gaya Taktis: <b>${esc(t.style)}</b>.</li><li>Formasi Saat Menguasai Bola: <b>${esc(t.fm)}</b> (tab Disarankan / Semua).</li><li>Formasi Saat Kehilangan Penguasaan Bola: <b>${esc(t.oop)}</b> → <b>Konfirmasi</b>.</li><li>Klik tiap posisi → pilih peran, lalu seret pemain:</li></ol><table class="tbl" style="font-size:12.5px"><thead><tr><th>Posisi</th><th>Peran</th><th>Tanpa bola</th><th>Pemain</th></tr></thead><tbody>${t.xi.map(s => `<tr><td>${esc(s.pos + side(s))}</td><td><b>${esc(s.role)}</b></td><td>${esc(s.oopRole)}</td><td>${esc(s.pick ? s.pick.name : '—')}</td></tr>`).join('')}</tbody></table>${t.ip.length ? `<p style="margin:10px 0 4px"><b>6. Instruksi Tim</b> — biasanya sudah terisi oleh gaya; cek:</p><p class="muted" style="font-size:12.5px;margin:0">Menguasai bola: ${t.ip.map(esc).join(' · ')}<br>Tanpa bola: ${t.oopIns.map(esc).join(' · ')}</p>` : ''}` })) {
-          try { await navigator.clipboard.writeText(txt); toast('📋 Langkah disalin'); } catch { toast('Gagal menyalin'); }
-        }
-      };
-      $('#tkHow').onclick = how;
-      if (S.justDone) { S.justDone = false; save(); how(); }
+      const d = await api('/api/taktik/gaya?style=' + S.style + '&formation=' + S.formation + '&oop=' + encodeURIComponent(S.oop || ''));
+      tkResult(page, d.tactic, base.styles, () => { step = 1; draw(); }, back);
+      tkTutor(d.tactic, base.styles);
+      return;
     }
-    const nx = $('#tkNext'), bk = $('#tkBack');
-    if (nx) nx.onclick = () => { step++; if (step === 4) S.justDone = true; draw(); };
+    const nx = $('#tkNext'), bk = $('#tkBack'), cc = $('#tkCancel');
+    if (nx) nx.onclick = () => { step++; draw(); };
     if (bk) bk.onclick = () => { step--; draw(); };
-    S.step = step; save();
+    if (cc) cc.onclick = back;
   };
   await draw();
+}
+
+// Tampilan taktik lengkap: bentuk tim (menguasai & tanpa bola) + semua kartu instruksi
+function tkResult(page, t, styles, redo, back) {
+  const ipSlots = t.xi.map(s => ({ x: s.x, y: s.y, pos: s.pos, code: s.ipCode, name: s.pick ? tkShort(s.pick.name) : '' }));
+  const oopSlots = t.oopShape.map(s => ({ ...s, code: (t.xi.find(z => z.pos === s.pos) || {}).oopCode || s.pos }));
+  page.innerHTML = `<div class="page-head"><div><h1>${esc(t.style)} · ${esc(t.fm)}</h1><p>Mentalitas ${esc(t.mental)} · tanpa bola ${esc(t.oop)} · kekuatan XI ${t.strength}</p></div><div class="row-flex">${back ? '<button class="btn" id="tkHome">‹ Susunan Terbaik</button>' : ''}<button class="btn" id="tkRe">↺ Ubah</button><button class="btn primary" id="tkHow">🎓 Cara terapkan di FM</button></div></div>
+    <div class="tk-res"><div class="card"><div class="tk-tabs"><button class="on" data-ph="ip">Saat Menguasai Bola</button><button data-ph="oop">Saat Tidak Menguasai Bola</button></div><div id="tkPh">${tkPitch(ipSlots)}</div></div>
+    <div class="card"><div class="tk-tabs"><button class="on" data-in="ip">Instruksi · Saat Menguasai Bola</button><button data-in="oop">Saat Tidak Menguasai Bola</button></div><div id="tkIn">${tkTiles(t.ins.ip)}</div><p class="muted" style="font-size:12px;margin:8px 0 0">Kartu terang = diubah oleh gaya ini · kartu redup = default FM.</p></div></div>`;
+  page.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { page.querySelectorAll('[data-ph]').forEach(x => x.classList.toggle('on', x === b)); $('#tkPh').innerHTML = tkPitch(b.dataset.ph === 'ip' ? ipSlots : oopSlots); });
+  page.querySelectorAll('[data-in]').forEach(b => b.onclick = () => { page.querySelectorAll('[data-in]').forEach(x => x.classList.toggle('on', x === b)); $('#tkIn').innerHTML = tkTiles(t.ins[b.dataset.in]); });
+  $('#tkRe').onclick = redo; $('#tkHow').onclick = () => tkTutor(t, styles); const h = $('#tkHome'); if (h) h.onclick = back;
 }
 
 // ---------- Akademi ----------
