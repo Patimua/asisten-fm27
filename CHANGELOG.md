@@ -2,6 +2,9 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.32 — 4 Des 2026
+- **Trait kini juga ada di tab Peran & Posisi** profil pemain: kartu 🎯 Posisi & Trait tampil di bawah Rating per Posisi & Peran Terbaik (selain di tab ✏️ Editor). Pilih posisi → *Isi trait yang cocok* → Terapkan ke FM27.
+
 ## 27.1.31 — 4 Des 2026
 - **Menu samping ala Teknik Oda:** kartu klub (peringkat & poin) di atas, lalu Kantor · **Pertandingan** (Pertandingan berikutnya, Taktik, Latihan, Catatan pertandingan, Kalender) · **Tim** (Skuad, Medis, Kontrak, Akademi, Analisis) · **Transfer** (Pemanduan bakat, Basis data) · **Klub** (Musim, Klub, Staf) · Pusat Cheat & Pengaturan di bawah. Halaman sejenis tampil sebagai tab di atas halaman.
 - **Baru — Kalender:** laga berikutnya, posisi liga, 5 laga terakhir, laga mendatang, hasil + pencetak gol, klasemen.

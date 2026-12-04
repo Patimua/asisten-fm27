@@ -1416,6 +1416,7 @@ async function openPlayer(id) {
     D.querySelectorAll('[data-pcit]').forEach(b => b.onclick = async () => { const r = await runCheat('citizen', me, {}, `${p.name}: tambah kewarganegaraan kedua (lolos aturan non-UE)`); if (r && r.nat) toast(r.players ? `🛂 ${p.name} kini juga warga ${r.nat} — tidak perlu izin kerja / non-UE (buka ulang layar FM)` : (r.msg || 'Tidak ada perubahan'), r.players ? 'ok' : 'info'); });
     D.querySelectorAll('[data-plat]').forEach(b => b.onclick = () => pushLatihan([p.id], p.name));
     if (tab === 'cheat') { caWeightCard(D, p, reopen); templateCard(D, p, reopen); traitCard(D, p, reopen); }
+    if (tab === 'peran') traitCard(D, p, reopen);
     D.querySelectorAll('[data-pc]').forEach(b => b.onclick = async () => { if (await runCheat('cond', me, { op: b.dataset.pc }, `${p.name}: ${b.textContent}`)) reopen(); });
     D.querySelectorAll('[data-prel]').forEach(b => b.onclick = async () => { const r = await runCheat('cond', me, { op: 'rilisMurah', value: relFeeGet() }, `${p.name}: klausul rilis ${money(relFeeGet())} (klub wajib menerima)`); if (r && r.msg) toast(r.msg, 'info'); });
     D.querySelectorAll('[data-plove]').forEach(b => b.onclick = async () => { await runCheat('love', me, {}, `${p.name}: menyukai manajer`); });
