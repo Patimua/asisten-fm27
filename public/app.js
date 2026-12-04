@@ -151,6 +151,7 @@ async function route() {
   const id = (location.hash.slice(1).split('?')[0]) || 'beranda';
   const r = ROUTES.find(x => x.id === id) || ROUTES.find(x => x.id === 'beranda');
   const page = $('#page'); page.scrollTop = 0; page.dataset.p = id;
+  if (renderGate()) { page.innerHTML = ''; return; } // Pengaturan tetap bisa dibuka (gerbang disingkirkan di sana)
   if (STATUS && !STATUS.ok && !['cheat', 'atur'].includes(id)) { page.innerHTML = noData(); return; }
   if (id === 'cheat' && MODE && MODE.known && !modeId()) { modeLockPage(page); return; }
   page.innerHTML = loading();
@@ -299,7 +300,56 @@ const modeDeny = () => modeId() ? `Terkunci di Mode ${modeName()} (dikunci untuk
 async function loadMode() {
   try { MODE = await api('/api/mode'); } catch { MODE = null; }
   renderModeChip();
-  if (MODE && MODE.known && !MODE.mode && !MODE_ASKING) modeChooser();
+  renderGate();
+}
+// ---------- Gerbang awal: Mode Karier wajib dipilih sebelum fitur Asisten lain terbuka ----------
+// Belum ada save terbaca / mode belum dipilih → layar penuh (cek FM → save terbaca → pilih mode).
+// Mode save ini sudah tercatat → gerbang tidak muncul / hilang sendiri dan fitur langsung terbuka.
+let GATE_POLL = null, GATE_ON = false;
+const gateNeeded = () => !(MODE && MODE.known && MODE.mode);
+const curRoute = () => location.hash.slice(1).split('?')[0];
+function renderGate() {
+  let g = document.getElementById('modeGate');
+  if (!gateNeeded() || curRoute() === 'atur') {
+    if (g) g.remove(); document.body.classList.remove('gated');
+    if (GATE_POLL) { clearInterval(GATE_POLL); GATE_POLL = null; }
+    if (GATE_ON && !gateNeeded()) { // baru saja lolos gerbang → buka fitur
+      GATE_ON = false; const info = MODE.policy.modes[MODE.mode];
+      toast(`✓ Mode ${info ? info.name : MODE.mode} untuk save ${MODE.club || ''} — fitur Asisten dibuka`, 'ok'); renderNav(); route();
+    }
+    return false;
+  }
+  GATE_ON = true;
+  if (!g) { g = document.createElement('div'); g.id = 'modeGate'; g.className = 'mode-bg gate'; document.body.appendChild(g); }
+  document.body.classList.add('gated');
+  const fmOn = !!(STATUS && STATUS.fm), known = !!(MODE && MODE.known), m = (STATUS && STATUS.meta) || {};
+  const key = [fmOn, known, MODE && MODE.club, MODE && MODE.career].join('|');
+  if (g.dataset.k !== key) {
+    g.dataset.k = key;
+    const step = (st, n, t, s) => `<div class="gt-st ${st}"><i>${st === 'ok' ? '✓' : n}</i><div><b>${t}</b><small>${s}</small></div></div>`;
+    const date = m.gameDate ? new Date(m.gameDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    g.innerHTML = `<div class="gate-box">
+      <div class="gt-head"><div class="gt-logo">⚽</div><div><small>Asisten FM27${VERSI && VERSI.app ? ' v' + esc(VERSI.app.version) : ''}</small><h1>${known ? 'Pilih Mode Karier' : 'Siapkan karier Anda'}</h1><p>Sebelum fitur Asisten dibuka, pilih dulu mode karier untuk save ini. Bila save ini sudah punya mode, Asisten langsung terbuka.</p></div></div>
+      <div class="gt-steps">
+        ${step(fmOn || known ? 'ok' : 'now', 1, 'Buka FM27', fmOn || known ? 'FM27 terdeteksi' : 'Jalankan Football Manager 27')}
+        ${step(known ? 'ok' : fmOn ? 'now' : '', 2, 'Muat save', known ? `${esc(MODE.club || STATUS.club || '')}${date ? ' · ' + date : ''}` : 'Muat save di FM, tunggu Teknik Oda selesai membaca')}
+        ${step(known ? 'now' : '', 3, 'Pilih mode karier', known ? 'Pilih salah satu — dikunci untuk save ini' : 'Muncul setelah save terbaca')}
+      </div>
+      ${known ? `<div class="mode-grid">${MODE_CARDS.map(([k, ico, n, sub, pts, foot]) => `<button class="mode-card md-${k}" data-mode="${k}"><span class="mc-i">${ico}</span><b>${n}</b><small>${sub}</small><ul>${pts.map(t => `<li>${esc(t)}</li>`).join('')}</ul><em>${esc(foot)}</em></button>`).join('')}</div>
+        <p class="muted gt-note">Berlaku untuk save <b>${esc(MODE.club || '')}</b> dan <b>tidak bisa diubah</b> selama save ini dimainkan. Save/karier lain akan ditanya lagi.</p>`
+        : `<div class="gt-wait"><span class="gt-spin"></span>Menunggu save terbaca… diperiksa otomatis setiap beberapa detik.</div>`}
+      <div class="gt-foot"><button class="btn sm" id="gtCek">↻ Periksa sekarang</button><button class="btn sm" id="gtAtur">⚙️ Pengaturan</button></div></div>`;
+    g.querySelector('#gtCek').onclick = async e => { e.target.disabled = true; try { await api('/api/reload').catch(() => {}); await refreshStatus(); } finally { if (e.target.isConnected) e.target.disabled = false; } };
+    g.querySelector('#gtAtur').onclick = () => { location.hash = 'atur'; };
+    g.querySelectorAll('[data-mode]').forEach(b => b.onclick = async () => {
+      const k = b.dataset.mode, c = MODE_CARDS.find(x => x[0] === k);
+      if (!(await ask({ icon: c[1], tone: 'bad', noEnter: true, title: `Kunci Mode ${c[2]} untuk save ini?`, body: `Mode <b>${c[2]} (${c[3]})</b> akan dikunci untuk save <b>${esc(MODE.club || '')}</b> dan tidak bisa diganti lagi selama save ini.`, ok: 'Ya, kunci mode ini' }))) return;
+      try { MODE = await post('/api/mode', { mode: k }); MODE.known = true; renderModeChip(); renderGate(); }
+      catch (e) { toast('Gagal: ' + e.message); if (/sudah dipilih/.test(e.message)) loadMode(); }
+    });
+  }
+  if (!GATE_POLL) GATE_POLL = setInterval(() => refreshStatus().catch(() => {}), 5000);
+  return true;
 }
 function renderModeChip() {
   const el = $('#pills'); if (!el) return; el.querySelectorAll('.pill.mode').forEach(x => x.remove());
@@ -313,21 +363,7 @@ const MODE_CARDS = [
   ['hybrid', '⚖️', 'Hybrid', 'Quality of Life', ['Boleh: keuangan, kontrak & gaji, izin kerja & non-UE, hapus klausul rilis, push trait, registrasi, minat bergabung, reputasi klub, fasilitas board, atribut tanpa masking', 'Terkunci: CA/PA, atribut, kondisi & moral, kekompakan, youth intake, legenda, Mode Comeback, Hancurkan Tim, atribut staf', 'Pensil editor FM diblokir'], 'Urusan kantor dipermudah, performa tim di lapangan tetap murni.'],
   ['sandbox', '🔓', 'Sandbox', 'Mode Bebas · cheat on', ['Semua cheat Asisten terbuka', 'Pensil editor FM bebas dipakai', 'Cocok untuk save eksperimen / bersenang-senang'], 'Tanpa batas. Prestasi di save ini tidak dihitung legit.'],
 ];
-function modeChooser() {
-  if (MODE_ASKING || !MODE || !MODE.known || MODE.mode) return; MODE_ASKING = true;
-  const bg = document.createElement('div'); bg.className = 'modal-bg mode-bg';
-  bg.innerHTML = `<div class="modal mode-modal" role="dialog" aria-modal="true" aria-labelledby="mdT"><div class="mi">🎮</div><h2 id="mdT">Pilih Mode Karier</h2>
-    <p class="muted" style="margin:0 0 4px">Save: <b>${esc(MODE.club || '')}</b>. Seperti pengaturan awal karier di FM: berlaku untuk save ini dan <b>tidak bisa diubah</b> selama save ini dimainkan.</p>
-    <div class="mode-grid">${MODE_CARDS.map(([k, ico, n, sub, pts, foot]) => `<button class="mode-card md-${k}" data-mode="${k}"><span class="mc-i">${ico}</span><b>${n}</b><small>${sub}</small><ul>${pts.map(t => `<li>${esc(t)}</li>`).join('')}</ul><em>${esc(foot)}</em></button>`).join('')}</div>
-    <p class="muted" style="margin:10px 0 0;font-size:12px">Save baru (karier lain) akan ditanya lagi. Membatalkan cheat lama, membaca data, dan latihan tetap tersedia di semua mode.</p></div>`;
-  document.body.appendChild(bg);
-  bg.querySelectorAll('[data-mode]').forEach(b => b.onclick = async () => {
-    const k = b.dataset.mode, c = MODE_CARDS.find(x => x[0] === k);
-    if (!(await ask({ icon: c[1], tone: 'bad', noEnter: true, title: `Kunci Mode ${c[2]} untuk save ini?`, body: `Mode <b>${c[2]} (${c[3]})</b> akan dikunci untuk save <b>${esc(MODE.club || '')}</b> dan tidak bisa diganti lagi selama save ini.`, ok: 'Ya, kunci mode ini' }))) return;
-    try { MODE = await post('/api/mode', { mode: k }); MODE.known = true; bg.remove(); MODE_ASKING = false; toast(`✓ Mode ${c[2]} dikunci untuk save ini`, 'ok'); renderModeChip(); renderNav(); route(); }
-    catch (e) { toast('Gagal: ' + e.message); if (/sudah dipilih/.test(e.message)) { bg.remove(); MODE_ASKING = false; loadMode().then(() => route()); } }
-  });
-}
+function modeChooser() { if (curRoute() === 'atur') location.hash = 'kantor'; else renderGate(); }
 // Tombol cheat → aksi (untuk menandai & mencegah klik yang terkunci di Legit/Hybrid)
 const LOCK_MAP = [
   ['[data-pstage],[data-stage]', () => ['push']], ['[data-sstage]', () => ['staffPush']], ['[data-sg]', () => ['staffMax']],

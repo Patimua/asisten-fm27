@@ -2,6 +2,10 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.33 — 4 Des 2026
+- **Mode Karier dipilih di awal:** saat Asisten dibuka, layar awal tampil lebih dulu — ① FM27 terdeteksi → ② save terbaca → ③ pilih Mode Karier (Legit / Hybrid / Sandbox). Fitur lain terkunci sampai mode dipilih; diperiksa otomatis tiap 5 detik.
+- Save yang sudah punya mode → Asisten **langsung terbuka otomatis**. Ganti ke save baru tanpa mode → layar awal muncul lagi. Pengaturan tetap bisa dibuka dari layar awal.
+
 ## 27.1.32 — 4 Des 2026
 - **Trait kini juga ada di tab Peran & Posisi** profil pemain: kartu 🎯 Posisi & Trait tampil di bawah Rating per Posisi & Peran Terbaik (selain di tab ✏️ Editor). Pilih posisi → *Isi trait yang cocok* → Terapkan ke FM27.
 
