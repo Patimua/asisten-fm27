@@ -41,6 +41,7 @@ function tplList() {
 let PR_BUSY = false; const PR_SENT = new Map(); // pengaman: satu minggu per kirim, tidak kirim ulang minggu yang sama < 3 menit
 const KT = require('./lib/kantor');
 const ID = require('./lib/individu');
+const MT = require('./lib/mentor');
 
 const PORT = Number(process.argv[2] || process.env.ASISTEN_PORT || 2728);
 const HOME = process.env.USERPROFILE || process.env.HOME || '';
@@ -144,7 +145,10 @@ function loadDump() {
     const raw = st.size > 200e6 ? readDumpStream(f) : JSON.parse(fs.readFileSync(f, 'utf8')); // file raksasa (database besar) dibaca bertahap
     const meta = raw.meta || {};
     const ref = meta.gameDate || new Date().toISOString().slice(0, 10);
+    // Usia: saat manajer menganggur dump Teknik Oda menulis age 0 → hitung dari tahun & hari lahir vs tanggal game
+    const refD = new Date(ref + 'T00:00:00Z'), refY = refD.getUTCFullYear() || meta.gameYear, refDoy = Math.floor((refD - Date.UTC(refY, 0, 1)) / 864e5) + 1;
     const players = (raw.players || []).map(p => {
+      if (!(p.age > 0) && p.birthYear > 1900 && refY) p.age = Math.max(0, refY - p.birthYear - (p.birthDoy && refDoy < p.birthDoy ? 1 : 0));
       // Pemain buatan FM saat karier dimulai (dbi -1): namanya tidak terbaca Teknik Oda → beri label yang jelas
       if (!p.name || !/[A-Za-zÀ-ž]/.test(p.name)) { p._noName = true; p.name = 'Regen tanpa nama #' + String(p.id).slice(-4); }
       const bp = E.bestPosition(p);
@@ -515,11 +519,40 @@ setInterval(() => {
 const JB_DIR = path.join(LOCAL, 'AsistenFM27', 'jembatan');
 // Mode Karier per save (lib/mode.js). Berkas data/karier/<karier>/mode-karier.json — sekali dipilih, tidak bisa diubah lewat Asisten.
 const MODE_FILE = () => cfile('mode-karier.json');
-const modeNow = () => { try { const r = MD.read(MODE_FILE()); return r ? r.mode : null; } catch { return null; } };
+// Save dikenali bila data sudah dimuat & ada klub — ATAU manajer sedang menganggur (tanpa klub) tapi namanya terbaca.
+const careerKnown = () => !!(DB.meta && (myClub() || DB.meta.manager));
+// Satu save = satu mode: bila karier ini belum punya catatan (mis. baru dapat klub setelah menganggur, atau baru dipecat),
+// mode diwarisi dari catatan terakhir manajer yang SAMA PERSIS (nama + ID database manajer di save) — nama saja tidak cukup,
+// karena save lain bisa memakai nama manajer yang sama.
+function modeInherit() {
+  const m = DB.meta || {}; if (!m.manager || !m.managerDbi) return null; let best = null;
+  try {
+    for (const d of fs.readdirSync(KARIER_DIR)) {
+      const r = MD.read(path.join(KARIER_DIR, d, 'mode-karier.json')); if (!r || r.manager !== m.manager) continue;
+      if (r.managerDbi !== m.managerDbi) continue;
+      if (r.gameDate && m.gameDate && m.gameDateSource !== 'derived' && String(r.gameDate).slice(0, 10) > String(m.gameDate).slice(0, 10)) continue;
+      if (!best || String(r.at || '') > String(best.at || '')) best = r;
+    }
+  } catch { }
+  return best;
+}
+function modeRec() {
+  if (!careerKnown()) return null;
+  const f = MODE_FILE(); let r = MD.read(f);
+  if (r) { // catatan lama tanpa ID manajer: lengkapi saat karier ini aktif (agar bisa diwarisi bila nanti dipecat/pindah klub)
+    const m = DB.meta; if (!r.managerDbi && m.managerDbi && r.manager === m.manager) { r = { ...r, managerDbi: m.managerDbi }; try { fs.writeFileSync(f, JSON.stringify(r, null, 1)); } catch { } }
+    return r;
+  }
+  const p = modeInherit(); if (!p) return null;
+  r = { ...p, club: myClub() || null, career: careerKey(), from: p.career || null, inheritedAt: new Date().toISOString() };
+  try { fs.writeFileSync(f, JSON.stringify(r, null, 1)); logLine('INFO', 'mode karier ' + r.career + ' = ' + r.mode + ' (diwarisi dari ' + (p.career || '?') + ')'); } catch { }
+  return r;
+}
+const modeNow = () => { try { const r = modeRec(); return r ? r.mode : null; } catch { return null; } };
 let KUNCI_LAST = null;
 function kunciEditorSync() { // plugin Jembatan membaca berkas ini tiap ±0,5 dtk dan memblokir editor pensil FM bila isinya 1
   if (PORT !== 2728) return; // server uji tidak menyentuh kunci editor FM
-  let m = null; try { if (DB.meta && myClub()) m = modeNow(); } catch { }
+  let m = null; try { if (careerKnown()) m = modeNow(); } catch { }
   const v = MD.editorLocked(m) ? '1' : '0'; if (v === KUNCI_LAST) return;
   try { fs.mkdirSync(JB_DIR, { recursive: true }); fs.writeFileSync(path.join(JB_DIR, 'kunci-editor.txt'), v + String.fromCharCode(10) + (m || '-') + String.fromCharCode(10)); KUNCI_LAST = v; } catch { }
 }
@@ -708,7 +741,7 @@ function youthLabel(sc) { const t = sc.type || 'myclub'; return t === 'all' ? 'S
 setTimeout(() => CH.index().catch(() => {}), 1500); // panaskan indeks memori supaya profil pertama langsung cepat
 setInterval(async () => {
   if (youthBusy || VS.locked()) return;
-  try { if (DB.meta && myClub() && modeNow() !== 'sandbox') return; } catch { return; } // cheat latar (youth/legenda) hanya di Mode Sandbox
+  try { if (careerKnown() && modeNow() !== 'sandbox') return; } catch { return; } // cheat latar (youth/legenda) hanya di Mode Sandbox
   youthBusy = true;
   try { const r = await CH.youthTick(youthGroups, careerKey()); if (r) YOUTH_LAST = { at: Date.now(), ...r }; }
   catch (e) { YOUTH_LAST = { at: Date.now(), error: e.message }; }
@@ -819,19 +852,19 @@ const server = http.createServer(async (req, res) => {
         paths: Object.fromEntries(Object.keys(DEFAULTS).filter(k => k !== 'club').map(k => [k, { value: cfg[k], exists: fs.existsSync(cfg[k]) }])) });
     }
     if (p === '/api/mode') { // Mode Karier: GET = status, POST {mode} = pilih (sekali per save)
-      const known = !!(DB.meta && myClub());
-      const cur = known ? MD.read(MODE_FILE()) : null;
+      const known = careerKnown(), jobless = known && !myClub();
+      const cur = known ? modeRec() : null;
       if (req.method === 'POST') {
         if (!known) return send(res, 409, { error: 'Save belum terbaca dari Teknik Oda. Muat save di FM dan tunggu Teknik Oda selesai membaca.' });
         if (cur) return send(res, 409, { error: 'Mode karier save ini sudah dipilih (' + MD.MODES[cur.mode].name + ') dan tidak bisa diubah.' });
         const b = await body(req); if (!MD.MODES[b.mode]) return send(res, 400, { error: 'Mode tidak dikenal' });
-        const rec = { mode: b.mode, at: new Date().toISOString(), gameDate: DB.meta.gameDate || null, club: myClub(), manager: DB.meta.manager || null, career: careerKey() };
+        const rec = { mode: b.mode, at: new Date().toISOString(), gameDate: DB.meta.gameDate || null, club: myClub() || null, manager: DB.meta.manager || null, managerDbi: DB.meta.managerDbi || null, career: careerKey() };
         fs.writeFileSync(MODE_FILE(), JSON.stringify(rec, null, 1)); KUNCI_LAST = null; kunciEditorSync();
         if (b.mode !== 'sandbox') { try { const c = CH.youthCfg(); if (c.active) { c.active = false; CH.youthSave(c); } } catch { } }
         logLine('INFO', 'mode karier ' + rec.career + ' = ' + b.mode);
-        return send(res, 200, { known, ...rec, policy: MD.policy() });
+        return send(res, 200, { known, jobless, ...rec, policy: MD.policy() });
       }
-      return send(res, 200, { known, career: known ? careerKey() : null, club: known ? myClub() : null, ...(cur || { mode: null }), policy: MD.policy() });
+      return send(res, 200, { known, jobless, career: known ? careerKey() : null, ...(cur || { mode: null }), club: known ? (myClub() || null) : null, manager: DB.meta && DB.meta.manager || null, policy: MD.policy() });
     }
     if (p === '/api/shutdown' && req.method === 'POST') { send(res, 200, { ok: true }); setTimeout(() => process.exit(0), 200); return; }
     // Kolom CA/PA di tabel FM (native/kolom.exe): nama hasil OCR → "ca pa" per baris ("-" bila tidak dikenali)
@@ -979,6 +1012,15 @@ const server = http.createServer(async (req, res) => {
       fs.writeFileSync(LT_FILE(), JSON.stringify(d)); return send(res, 200, { ok: true });
     }
     if (p === '/api/squad') { const c = q.club || myClub(); return send(res, 200, { club: c, rows: DB.players.filter(x => x.club === c).sort((a, b) => b._bpr - a._bpr).map(lite) }); }
+    if (p === '/api/mentor') { // Mentoring: kelompok mentor, pemain beracun, calon promosi, mentor di pasar (hanya baca)
+      const c = q.club || myClub(); if (!c) return send(res, 200, { club: null, error: 'Belum ada klub. Mentoring butuh skuad klub Anda.' });
+      const src = LT.findSrc(LOCAL, c), season = src && src.season ? readJSON(src.season, null) : null;
+      const opt = {}; for (const k of ['maxMenteeAge', 'minMentorAge']) if (q[k] && Number(q[k]) > 0) opt[k] = Number(q[k]);
+      const budget = Number(q.budget) || 0;
+      const market = DB.players.filter(x => x.club && x.club !== c && x.age >= 26 && x.age <= 35 && !x.teamType && (!budget || (x.value > 0 && x.value <= budget)));
+      const d = MT.build({ players: DB.players.filter(x => x.club === c), season, market, opt });
+      return send(res, 200, { club: c, budget, ...d });
+    }
     if (p.startsWith('/api/similar/')) { const x = DB.byId.get(Number(p.split('/').pop())); return send(res, 200, x ? similar(x) : []); }
     if (p.startsWith('/api/player/')) { const d = playerDetail(p.split('/').pop()); return d ? send(res, 200, d) : send(res, 404, { error: 'Pemain tidak ditemukan' }); }
     if (p === '/api/compare') return send(res, 200, (q.ids || '').split(',').filter(Boolean).slice(0, 3).map(playerDetail).filter(Boolean));

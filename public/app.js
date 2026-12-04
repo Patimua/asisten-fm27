@@ -95,6 +95,7 @@ const ROUTES = [
   { id: 'medis', hint: 'Pemain cedera & larangan bertanding', name: 'Medis', icon: 'plus', fn: pMedis },
   { id: 'kontrak', hint: 'Semua kontrak skuad, urut dari yang paling cepat habis', name: 'Kontrak', icon: 'list', fn: pKontrak },
   { id: 'akademi', hint: 'Pemain muda & potensinya', name: 'Akademi', icon: 'youth', fn: pAkademi },
+  { id: 'mentor', hint: 'Kelompok mentor terbaik, pemain berpengaruh buruk & cari mentor', name: 'Mentoring', icon: 'whistle', fn: pMentor },
   { id: 'banding', hint: 'Bandingkan hingga 3 pemain', name: 'Analisis', icon: 'cmp', fn: pBanding },
   { id: 'scout', hint: 'Cari pemain di seluruh database', name: 'Pemanduan bakat', icon: 'scout', fn: pScout },
   { id: 'pandu', hint: 'Rekomendasi pemandu bakat: pilih banyak, tugaskan DoF', name: 'Laporan Pemandu', icon: 'scout', fn: pPandu },
@@ -115,7 +116,7 @@ const ROUTES = [
 const NAV_TREE = [
   { items: [['beranda']] },
   { sec: 'Pertandingan', cls: 'hi', items: [['laga'], ['xi'], ['latihan'], ['catatan'], ['kalender']] },
-  { sec: 'Tim', cls: 'tim', items: [['skuad'], ['medis'], ['kontrak'], ['akademi'], ['banding']] },
+  { sec: 'Tim', cls: 'tim', items: [['skuad'], ['medis'], ['kontrak'], ['akademi'], ['mentor'], ['banding']] },
   { sec: 'Transfer', cls: 'pasar', items: [['scout', null, null, ['pandu', 'peran', 'panduan', 'target', 'bayangan', 'tawaran', 'pantau']], ['database', 'Basis data', 'list']] },
   { sec: 'Klub', cls: 'klub', items: [['musim'], ['klub'], ['staf']] },
   { foot: true, cls: 'alat', items: [['cheat', 'Pusat Cheat', 'cheat', ['template']], ['atur']] },
@@ -315,7 +316,7 @@ function renderGate() {
     if (GATE_POLL) { clearInterval(GATE_POLL); GATE_POLL = null; }
     if (GATE_ON && !gateNeeded()) { // baru saja lolos gerbang → buka fitur
       GATE_ON = false; const info = MODE.policy.modes[MODE.mode];
-      toast(`✓ Mode ${info ? info.name : MODE.mode} untuk save ${MODE.club || ''} — fitur Asisten dibuka`, 'ok'); renderNav(); route();
+      toast(`✓ Mode ${info ? info.name : MODE.mode} untuk save ${MODE.club || (MODE.jobless ? 'tanpa klub' : '')} — fitur Asisten dibuka`, 'ok'); renderNav(); route();
     }
     return false;
   }
@@ -323,27 +324,28 @@ function renderGate() {
   if (!g) { g = document.createElement('div'); g.id = 'modeGate'; g.className = 'mode-bg gate'; document.body.appendChild(g); }
   document.body.classList.add('gated');
   const fmOn = !!(STATUS && STATUS.fm), known = !!(MODE && MODE.known), m = (STATUS && STATUS.meta) || {};
+  const lbl = MODE && (MODE.club || (MODE.jobless ? 'Tanpa klub (menganggur)' : '')) || '';
   const key = [fmOn, known, MODE && MODE.club, MODE && MODE.career].join('|');
   if (g.dataset.k !== key) {
     g.dataset.k = key;
     const step = (st, n, t, s) => `<div class="gt-st ${st}"><i>${st === 'ok' ? '✓' : n}</i><div><b>${t}</b><small>${s}</small></div></div>`;
-    const date = m.gameDate ? new Date(m.gameDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const date = m.gameDate && m.gameDateSource !== 'derived' ? new Date(m.gameDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     g.innerHTML = `<div class="gate-box">
       <div class="gt-head"><div class="gt-logo">⚽</div><div><small>Asisten FM27${VERSI && VERSI.app ? ' v' + esc(VERSI.app.version) : ''}</small><h1>${known ? 'Pilih Mode Karier' : 'Siapkan karier Anda'}</h1><p>Sebelum fitur Asisten dibuka, pilih dulu mode karier untuk save ini. Bila save ini sudah punya mode, Asisten langsung terbuka.</p></div></div>
       <div class="gt-steps">
         ${step(fmOn || known ? 'ok' : 'now', 1, 'Buka FM27', fmOn || known ? 'FM27 terdeteksi' : 'Jalankan Football Manager 27')}
-        ${step(known ? 'ok' : fmOn ? 'now' : '', 2, 'Muat save', known ? `${esc(MODE.club || STATUS.club || '')}${date ? ' · ' + date : ''}` : 'Muat save di FM, tunggu Teknik Oda selesai membaca')}
+        ${step(known ? 'ok' : fmOn ? 'now' : '', 2, 'Muat save', known ? `${esc(lbl)}${date ? ' · ' + date : ''}` : 'Muat save di FM, tunggu Teknik Oda selesai membaca')}
         ${step(known ? 'now' : '', 3, 'Pilih mode karier', known ? 'Pilih salah satu — dikunci untuk save ini' : 'Muncul setelah save terbaca')}
       </div>
       ${known ? `<div class="mode-grid">${MODE_CARDS.map(([k, ico, n, sub, pts, foot]) => `<button class="mode-card md-${k}" data-mode="${k}"><span class="mc-i">${ico}</span><b>${n}</b><small>${sub}</small><ul>${pts.map(t => `<li>${esc(t)}</li>`).join('')}</ul><em>${esc(foot)}</em></button>`).join('')}</div>
-        <p class="muted gt-note">Berlaku untuk save <b>${esc(MODE.club || '')}</b> dan <b>tidak bisa diubah</b> selama save ini dimainkan. Save/karier lain akan ditanya lagi.</p>`
+        <p class="muted gt-note">Berlaku untuk save <b>${esc(lbl)}</b> dan <b>tidak bisa diubah</b> selama save ini dimainkan. Save/karier lain akan ditanya lagi.${MODE && MODE.jobless ? ' Mode ini <b>ikut terbawa</b> saat Anda mendapat klub di save ini.' : ''}</p>`
         : `<div class="gt-wait"><span class="gt-spin"></span>Menunggu save terbaca… diperiksa otomatis setiap beberapa detik.</div>`}
       <div class="gt-foot"><button class="btn sm" id="gtCek">↻ Periksa sekarang</button><button class="btn sm" id="gtAtur">⚙️ Pengaturan</button></div></div>`;
     g.querySelector('#gtCek').onclick = async e => { e.target.disabled = true; try { await api('/api/reload').catch(() => {}); await refreshStatus(); } finally { if (e.target.isConnected) e.target.disabled = false; } };
     g.querySelector('#gtAtur').onclick = () => { location.hash = 'atur'; };
     g.querySelectorAll('[data-mode]').forEach(b => b.onclick = async () => {
       const k = b.dataset.mode, c = MODE_CARDS.find(x => x[0] === k);
-      if (!(await ask({ icon: c[1], tone: 'bad', noEnter: true, title: `Kunci Mode ${c[2]} untuk save ini?`, body: `Mode <b>${c[2]} (${c[3]})</b> akan dikunci untuk save <b>${esc(MODE.club || '')}</b> dan tidak bisa diganti lagi selama save ini.`, ok: 'Ya, kunci mode ini' }))) return;
+      if (!(await ask({ icon: c[1], tone: 'bad', noEnter: true, title: `Kunci Mode ${c[2]} untuk save ini?`, body: `Mode <b>${c[2]} (${c[3]})</b> akan dikunci untuk save <b>${esc(lbl)}</b> dan tidak bisa diganti lagi selama save ini.`, ok: 'Ya, kunci mode ini' }))) return;
       try { MODE = await post('/api/mode', { mode: k }); MODE.known = true; renderModeChip(); renderGate(); }
       catch (e) { toast('Gagal: ' + e.message); if (/sudah dipilih/.test(e.message)) loadMode(); }
     });
@@ -938,6 +940,79 @@ async function pAkademi(page) {
   page.innerHTML = `<div class="page-head"><div><h1>Akademi & Pengembangan</h1><p>${young.length} pemain usia ≤21 · urut berdasarkan potensi</p></div><a class="btn" href="#scout?preset=wonderkid">${ic('scout', 16)} Cari wonderkid lain</a></div>
   <div class="grid g3" style="margin-bottom:16px">${young.slice(0, 3).map(p => `<div class="card" data-id="${p.id}" style="cursor:pointer"><div class="row-flex">${ava(p.name, 44, p.id)}<div><b style="font-size:15px">${esc(p.name)}</b><div class="muted">${p.age} th · ${esc(p.pos)}</div></div></div><div style="margin:14px 0 8px">${capa(p.ca, p.pa)}</div><span class="badge ${tier(p)[1]}">${tier(p)[0]}</span> ${persBadge(p.pers, p.persTone)}<p class="muted" style="margin:10px 0 0;font-size:12.5px">💡 ${plan(p)}</p></div>`).join('')}</div>
   <div class="card"><h3>Semua Pemain Muda</h3>${playerTable(young, { cols: ['name', 'pos', 'age', 'capa', 'gap', 'rating', 'pers', 'exp'] })}</div>`;
+}
+
+// ---------- Mentoring (ala Mentoring Optimizer) — hanya saran, tidak menulis ke FM ----------
+const MT_ST = { maxMenteeAge: 21, minMentorAge: 24, budget: '' };
+async function pMentor(page) {
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  const club = qs.get('club') || '';
+  page.innerHTML = `<div class="page-head"><div><h1>Mentoring</h1><p>Kelompok mentor terbaik agar pemain muda menyerap kepribadian yang baik — bukan yang buruk</p></div></div>
+  <div class="card mt-set"><div class="filters">
+    <div class="field"><label>Usia maks anak didik</label><input id="mt_a" type="number" min="15" max="25" value="${MT_ST.maxMenteeAge}"></div>
+    <div class="field"><label>Usia min mentor</label><input id="mt_m" type="number" min="20" max="35" value="${MT_ST.minMentorAge}"></div>
+    <div class="field"><label>Anggaran beli mentor (${cur()})</label><input id="mt_b" type="number" placeholder="kosong = semua" value="${MT_ST.budget}"></div>
+  </div><p class="muted" style="margin:8px 0 0;font-size:12px">ℹ️ Di FM, mentoring memindahkan sebagian <b>kepribadian</b> (Tekad, Profesionalisme, Ambisi, Tekanan, Temperamen, Sportivitas) dari pemain yang <b>berpengaruh</b> ke anggota kelompok. Mentor berkepribadian buruk justru menurunkan anak didiknya. FM hanya memasukkan pemain <b>tim utama</b>. Pasang kelompoknya di FM: <i>Latihan → Mentoring</i>.</p></div>
+  <div id="mt_res">${loading()}</div>`;
+  const load = async () => {
+    const box = $('#mt_res'); box.innerHTML = loading();
+    try {
+      const p = new URLSearchParams({ maxMenteeAge: MT_ST.maxMenteeAge, minMentorAge: MT_ST.minMentorAge, ...(MT_ST.budget ? { budget: MT_ST.budget } : {}), ...(club ? { club } : {}) });
+      const d = await api('/api/mentor?' + p);
+      if (d.error) { box.innerHTML = `<div class="card empty" style="padding:40px"><div style="font-size:34px">🧑‍🏫</div><b style="color:var(--ink)">${esc(d.error)}</b><p class="muted">Halaman ini terbuka otomatis saat Anda melatih klub.</p></div>`; return; }
+      box.innerHTML = mentorBody(d);
+    } catch (e) { failBox(box, e, load); }
+  };
+  let t; const deb = () => { clearTimeout(t); t = setTimeout(load, 350); };
+  $('#mt_a').oninput = e => { MT_ST.maxMenteeAge = Number(e.target.value) || 21; deb(); };
+  $('#mt_m').oninput = e => { MT_ST.minMentorAge = Number(e.target.value) || 24; deb(); };
+  $('#mt_b').oninput = e => { MT_ST.budget = e.target.value; deb(); };
+  load();
+}
+const mtQ = q => `<span class="score ${sCls(q * 5)} mt-q" title="Kualitas kepribadian 1–20">${q.toFixed(1)}</span>`;
+const mtInf = v => `<span class="mt-inf" title="Pengaruh di skuad ${Math.round(v * 100)}%"><i style="width:${Math.round(v * 100)}%"></i></span>`;
+const mtWho = (r, extra = '') => `<div class="mt-who" data-id="${r.id}">${ava(r.name, 34, r.id)}<div><b>${esc(r.name)}</b><small>${r.age} th · ${esc(r.pos || '')}${extra}</small></div></div>`;
+function mtMap(rows, o) {
+  const W = 520, H = 320, P = 46, x = q => P + (q - 1) / 19 * (W - P - 10), y = v => H - P - v * (H - P - 10);
+  const dots = rows.filter(r => r.senior).map(r => {
+    const tox = r.q <= o.toxicQ && r.inf >= o.toxicInf, men = r.q >= o.minMentorQ && r.inf >= o.minMentorInf && r.age >= o.minMentorAge, kid = r.age <= o.maxMenteeAge;
+    return `<circle cx="${x(r.q).toFixed(1)}" cy="${y(r.inf).toFixed(1)}" r="${kid ? 4.5 : 5.5}" class="${tox ? 'd-tox' : men ? 'd-men' : kid ? 'd-kid' : 'd-n'}"><title>${esc(r.name)} · ${r.age} th · kepribadian ${r.q} · pengaruh ${Math.round(r.inf * 100)}%</title></circle>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="mt-map">
+    <rect x="${x(o.minMentorQ)}" y="10" width="${W - 10 - x(o.minMentorQ)}" height="${y(o.minMentorInf) - 10}" class="z-men"/><text x="${W - 14}" y="30" text-anchor="end" class="zt">Mentor bagus</text>
+    <rect x="${P}" y="10" width="${x(o.toxicQ) - P}" height="${y(o.toxicInf) - 10}" class="z-tox"/><text x="${P + 8}" y="30" class="zt">Beracun</text>
+    <line x1="${P}" y1="${H - P}" x2="${W - 10}" y2="${H - P}" class="ax"/><line x1="${P}" y1="10" x2="${P}" y2="${H - P}" class="ax"/>
+    ${[1, 5, 10, 15, 20].map(q => `<text x="${x(q)}" y="${H - P + 20}" text-anchor="middle" class="tk">${q}</text>`).join('')}
+    ${[0, 1].map(v => `<text x="${P - 6}" y="${y(v) + 4}" text-anchor="end" class="tk">${v * 100}%</text>`).join('')}
+    <text x="${(W + P) / 2}" y="${H - 2}" text-anchor="middle" class="tl">Kualitas kepribadian →</text><text x="14" y="${(H - P) / 2}" transform="rotate(-90 14 ${(H - P) / 2})" text-anchor="middle" class="tl">Pengaruh →</text>
+    ${dots}</svg>
+    <div class="mt-leg"><span><i class="d-men"></i>Mentor</span><span><i class="d-kid"></i>Muda (≤${o.maxMenteeAge})</span><span><i class="d-tox"></i>Beracun</span><span><i class="d-n"></i>Lainnya</span></div>`;
+}
+function mentorBody(d) {
+  const o = d.opt, s = d.stats;
+  const grp = d.groups.length ? `<div class="grid g3 mt-groups">${d.groups.map((g, i) => `<div class="card mt-g"><div class="mt-gh"><b>Kelompok ${i + 1}</b><span class="badge ${g.eff[1]}">${g.eff[0]}</span></div>
+      <div class="mt-lbl">Mentor</div>${mtWho(g.mentor, ` · ${mtQ(g.mentor.q)} ${mtInf(g.mentor.inf)}`)}
+      <div class="mt-lbl">Anak didik</div>${g.mentees.map(y => mtWho(y, ` · ${mtQ(y.q)} <span class="badge ${y.eff[1]}" title="Perkiraan dorongan kepribadian">+${y.lift}</span>`)).join('')}</div>`).join('')}</div>`
+    : `<div class="card empty" style="padding:28px"><b style="color:var(--ink)">Belum ada kelompok yang layak</b><p class="muted">${s.mentors ? 'Tidak ada pemain muda tim utama yang butuh mentor.' : 'Belum ada mentor yang memenuhi syarat (kepribadian ≥ ' + o.minMentorQ + ', pengaruh ≥ ' + Math.round(o.minMentorInf * 100) + '%). Lihat “Cari mentor” di bawah.'}</p></div>`;
+  const tox = d.toxic.length ? `<div class="card mt-warn"><h3>⛔ Jangan masukkan ke kelompok mentor</h3><p class="muted" style="margin-top:0">Berpengaruh besar tapi kepribadiannya buruk — anak didik akan meniru kebiasaan buruknya. Keluarkan dari kelompok mentor mana pun.</p>${d.toxic.map(r => mtWho(r, ` · ${mtQ(r.q)} ${mtInf(r.inf)} · Kontroversi ${r.con} · Profesional ${r.pro}`)).join('')}</div>` : '';
+  const pro = d.promote.length ? `<div class="card"><h3>⬆️ Naikkan ke tim utama agar bisa dimentori</h3><p class="muted" style="margin-top:0">Pemain muda berbakat di tim cadangan/U-21 yang kepribadiannya masih bisa ditingkatkan. FM hanya membentuk kelompok mentor dari tim utama.</p>${d.promote.map(r => mtWho(r, ` · PA ${r.pa} · ${mtQ(r.q)}${r.mentor ? ` · cocok dengan <b>${esc(r.mentor)}</b> <span class="badge ${r.eff[1]}">+${r.lift}</span>` : ''}`)).join('')}</div>` : '';
+  const fine = d.fine.length ? `<div class="card"><h3>✓ Tidak perlu kelompok</h3>${d.fine.map(r => mtWho(r, ` · ${mtQ(r.q)} · <span class="muted">${esc(r.why)}</span>`)).join('')}</div>` : '';
+  const spare = d.spareMentors.length ? `<div class="card"><h3>🧑‍🏫 Mentor cadangan</h3><p class="muted" style="margin-top:0">Layak jadi mentor tapi belum mendapat anak didik.</p>${d.spareMentors.map(r => mtWho(r, ` · ${mtQ(r.q)} ${mtInf(r.inf)}`)).join('')}</div>` : '';
+  const rows = d.rows.filter(r => r.senior).sort((a, b) => b.q - a.q);
+  const tbl = `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Pemain</th><th class="num">Usia</th><th>Kepribadian</th><th>Pengaruh</th><th class="num">Tekad</th><th class="num">Prof</th><th class="num">Ambisi</th><th class="num">Kontrov.</th><th class="num">Pimpin</th>${s.hasMinutes ? '<th class="num">Main</th><th class="num">Menit</th>' : ''}</tr></thead><tbody>${rows.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.name)}</b> <small class="muted">${esc(r.pos || '')}</small></td><td class="num">${r.age}</td><td>${mtQ(r.q)} ${persBadge(r.pers, r.persTone)}</td><td>${mtInf(r.inf)}</td><td class="num">${r.det ?? '—'}</td><td class="num">${r.pro ?? '—'}</td><td class="num">${r.amb ?? '—'}</td><td class="num">${r.con ?? '—'}</td><td class="num">${r.lead ?? '—'}</td>${s.hasMinutes ? `<td class="num">${r.apps ?? '—'}</td><td class="num">${r.min ?? '—'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+  const mk = d.market.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Pemain</th><th class="num">Usia</th><th>Klub</th><th>Kepribadian</th><th class="num">Pimpin</th><th class="num">CA</th><th class="num">Nilai</th><th class="num">Gaji</th></tr></thead><tbody>${d.market.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.name)}</b> <small class="muted">${esc(r.pos || '')}</small></td><td class="num">${r.age}</td><td>${esc(r.club)}</td><td>${mtQ(r.q)} ${persBadge(r.pers, r.persTone)}</td><td class="num">${r.lead}</td><td class="num">${r.ca}</td><td class="num">${money(r.value)}</td><td class="num">${wage(r.wage)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Tidak ada mentor di pasar yang cocok dengan anggaran ini.</p>';
+  return `<div class="grid g4 mt-kpi"><div class="card"><small>Calon mentor</small><b>${s.mentors}</b></div><div class="card"><small>Pemain muda tim utama</small><b>${s.mentees}</b></div><div class="card"><small>Kelompok disarankan</small><b>${d.groups.length}</b></div><div class="card ${s.toxic ? 'bad' : ''}"><small>Pengaruh buruk</small><b>${s.toxic}</b></div></div>
+  <h2 class="mt-h">Kelompok mentor yang disarankan</h2>${grp}
+  ${tox}<div class="grid g2">${pro}${spare}</div>${fine}
+  <div class="grid g2 mt-mid"><div class="card"><h3>Peta skuad</h3>${mtMap(d.rows, o)}</div><div class="card"><h3>Cara membaca</h3><ul class="mt-help">
+    <li><b>Kepribadian (1–20)</b> — gabungan Tekad, Profesionalisme, Ambisi, Tekanan, Temperamen & Sportivitas, dikurangi Kontroversi tinggi.</li>
+    <li><b>Pengaruh</b> — seberapa didengar di ruang ganti: usia, status di skuad (urutan CA tim utama), reputasi, Kepemimpinan${s.hasMinutes ? ', menit bermain' : ''}.</li>
+    <li><b>Mentor bagus</b> = kepribadian ≥ ${o.minMentorQ}, pengaruh ≥ ${Math.round(o.minMentorInf * 100)}%, usia ≥ ${o.minMentorAge}.</li>
+    <li><b>Beracun</b> = kepribadian ≤ ${o.toxicQ} dengan pengaruh ≥ ${Math.round(o.toxicInf * 100)}% — jauhkan dari pemain muda.</li>
+    <li><b>Dorongan</b> (+angka) = perkiraan selisih kepribadian × pengaruh mentor. ≥5 besar, ≥3 bagus, ≥1 kecil.</li>
+    <li>Kelompok ${o.groupSize} orang (1 mentor + ${o.groupSize - 1} anak didik) agar pengaruh mentor tidak terbagi terlalu banyak.</li></ul></div></div>
+  <div class="card"><h3>Semua pemain tim utama</h3>${tbl}</div>
+  <div class="card"><h3>🔎 Cari mentor di klub lain${d.budget ? ` <small>nilai ≤ ${money(d.budget)}</small>` : ''}</h3><p class="muted" style="margin-top:0">Pemain senior (26–35) berkepribadian sangat baik (≥15) dan Kepemimpinan ≥12 — cocok dibeli/dipinjam sebagai mentor untuk skuad muda.</p>${mk}</div>`;
 }
 
 // ---------- Scouting (gaya Genie Scout) ----------

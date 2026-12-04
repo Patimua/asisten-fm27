@@ -2,6 +2,11 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.34 — 5 Des 2026
+- **Baru — Mentoring** (menu Tim): kelompok mentor yang disarankan (1 mentor + 2 anak didik, perkiraan dorongan kepribadian), daftar **⛔ jangan masukkan ke kelompok mentor** (berpengaruh besar tapi kepribadian buruk), pemain muda cadangan/U-21 yang layak **dinaikkan ke tim utama** agar bisa dimentori, mentor cadangan, **peta skuad** kepribadian × pengaruh, tabel Tekad/Profesionalisme/Ambisi/Kontroversi/Kepemimpinan, dan **🔎 cari mentor di klub lain** sesuai anggaran. Hanya saran, tidak menulis ke FM.
+- **Perbaikan: manajer tanpa klub (menganggur)** tidak lagi tertahan di layar awal “Muat save”. Mode karier bisa dipilih saat menganggur dan ikut terbawa saat mendapat klub di save yang sama.
+- **Perbaikan: usia pemain 0** saat manajer menganggur — usia kini dihitung dari tanggal lahir & tanggal game.
+
 ## 27.1.33 — 4 Des 2026
 - **Mode Karier dipilih di awal:** saat Asisten dibuka, layar awal tampil lebih dulu — ① FM27 terdeteksi → ② save terbaca → ③ pilih Mode Karier (Legit / Hybrid / Sandbox). Fitur lain terkunci sampai mode dipilih; diperiksa otomatis tiap 5 detik.
 - Save yang sudah punya mode → Asisten **langsung terbuka otomatis**. Ganti ke save baru tanpa mode → layar awal muncul lagi. Pengaturan tetap bisa dibuka dari layar awal.
