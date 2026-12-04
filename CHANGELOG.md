@@ -2,6 +2,9 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.35 — 5 Des 2026
+- **Baru — Fasilitas** (menu Klub): Fasilitas Latihan, Fasilitas Junior, Pelatihan Akademi & Rekrutmen Pemuda dibaca **langsung dari memori FM27** (hanya baca), dengan sebutan yang sama seperti layar Fasilitas FM, peringkat & rata-rata liga, **prioritas permintaan ke dewan**, terbaik di liga, dan tabel semua klub di liga (bisa diurutkan, klik klub untuk melihat fasilitasnya). Bisa melihat klub mana pun, juga saat menganggur.
+
 ## 27.1.34 — 5 Des 2026
 - **Baru — Mentoring** (menu Tim): kelompok mentor yang disarankan (1 mentor + 2 anak didik, perkiraan dorongan kepribadian), daftar **⛔ jangan masukkan ke kelompok mentor** (berpengaruh besar tapi kepribadian buruk), pemain muda cadangan/U-21 yang layak **dinaikkan ke tim utama** agar bisa dimentori, mentor cadangan, **peta skuad** kepribadian × pengaruh, tabel Tekad/Profesionalisme/Ambisi/Kontroversi/Kepemimpinan, dan **🔎 cari mentor di klub lain** sesuai anggaran. Hanya saran, tidak menulis ke FM.
 - **Perbaikan: manajer tanpa klub (menganggur)** tidak lagi tertahan di layar awal “Muat save”. Mode karier bisa dipilih saat menganggur dan ikut terbawa saat mendapat klub di save yang sama.

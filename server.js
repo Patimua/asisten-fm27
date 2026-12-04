@@ -237,7 +237,7 @@ function nationOfDiv(div) { // negara liga = kewarganegaraan terbanyak pemain di
   const n = Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] || null; NAT_CACHE.set(div + DB.loadedAt, n); return n;
 }
 // Klub → {div utama tim senior, negara liga} (sekali per muat dump)
-let CN_CACHE = null;
+let CN_CACHE = null, FAC_CACHE = { key: '', at: 0, data: null };
 function clubNations() {
   if (CN_CACHE && CN_CACHE.at === DB.loadedAt) return CN_CACHE.m;
   const divNat = {}, cnt = {}, cd = {};
@@ -1020,6 +1020,19 @@ const server = http.createServer(async (req, res) => {
       const market = DB.players.filter(x => x.club && x.club !== c && x.age >= 26 && x.age <= 35 && !x.teamType && (!budget || (x.value > 0 && x.value <= budget)));
       const d = MT.build({ players: DB.players.filter(x => x.club === c), season, market, opt });
       return send(res, 200, { club: c, budget, ...d });
+    }
+    if (p === '/api/fasilitas') { // Fasilitas klub + perbandingan liga, dibaca dari memori FM (hanya baca)
+      const c = q.club || myClub(); if (!c) return send(res, 200, { club: null, error: 'Belum ada klub. Buka halaman ini saat melatih klub, atau pilih klub lain di bawah.' });
+      const cn = clubNations(), me = cn.get(c); if (!me) return send(res, 200, { club: c, error: 'Klub tidak ditemukan di data save.' });
+      const key = c + '|' + DB.loadedAt; if (FAC_CACHE.key === key && Date.now() - FAC_CACHE.at < 10 * 60e3 && !q.force) return send(res, 200, FAC_CACHE.data);
+      const rep = clubReps(); const sen = {}; for (const x of DB.players) if (x.club && !x.teamType) (sen[x.club] = sen[x.club] || []).push(x);
+      const league = [...cn.entries()].filter(([k, v]) => v.div === me.div && sen[k] && sen[k].length >= 11).map(([k]) => k);
+      if (!league.includes(c)) league.push(c);
+      const groups = league.map(k => ({ club: k, uids: (sen[k] || []).sort((a, b) => b.ca - a.ca).slice(0, 4).map(x => x.id) }));
+      let fac; try { fac = await CH.facilities(groups); } catch (e) { return send(res, 200, { club: c, error: 'FM27 belum terbaca: ' + e.message }); }
+      const rows = league.map(k => ({ club: k, clubId: DB.meta && DB.meta.clubIds ? DB.meta.clubIds[k] : null, rep: rep[k] || 0, mine: k === c, ...(fac[k] || {}), ok: !!fac[k] })).filter(r => r.ok);
+      const data = { club: c, div: me.div, nation: me.nat, mine: rows.find(r => r.mine) || null, rows, clubs: DB.clubs, at: new Date().toISOString() };
+      FAC_CACHE = { key, at: Date.now(), data }; return send(res, 200, data);
     }
     if (p.startsWith('/api/similar/')) { const x = DB.byId.get(Number(p.split('/').pop())); return send(res, 200, x ? similar(x) : []); }
     if (p.startsWith('/api/player/')) { const d = playerDetail(p.split('/').pop()); return d ? send(res, 200, d) : send(res, 404, { error: 'Pemain tidak ditemukan' }); }

@@ -107,6 +107,7 @@ const ROUTES = [
   { id: 'pantau', hint: 'Pemain yang Anda tandai', name: 'Daftar Pantau', icon: 'list', fn: pPantau },
   { id: 'musim', hint: 'Target dewan, klasemen, klasemen xG & rekor manajer', name: 'Musim', icon: 'trophy', fn: pMusim },
   { id: 'klub', hint: 'Ringkasan klub', name: 'Klub', icon: 'ball', fn: pKlub },
+  { id: 'fasilitas', hint: 'Fasilitas latihan & akademi, peringkat di liga & prioritas permintaan ke dewan', name: 'Fasilitas', icon: 'trophy', fn: pFasilitas },
   { id: 'staf', hint: 'Cari pelatih, scout & staf medis', name: 'Staf', icon: 'whistle', fn: pStaf },
   { id: 'cheat', hint: 'Ubah data langsung di FM27', name: 'Pusat Cheat', icon: 'cheat', fn: pCheat },
   { id: 'template', hint: 'Simpan & terapkan template pemain', name: 'Template Pemain', icon: 'list', fn: pTemplate },
@@ -118,7 +119,7 @@ const NAV_TREE = [
   { sec: 'Pertandingan', cls: 'hi', items: [['laga'], ['xi'], ['latihan'], ['catatan'], ['kalender']] },
   { sec: 'Tim', cls: 'tim', items: [['skuad'], ['medis'], ['kontrak'], ['akademi'], ['mentor'], ['banding']] },
   { sec: 'Transfer', cls: 'pasar', items: [['scout', null, null, ['pandu', 'peran', 'panduan', 'target', 'bayangan', 'tawaran', 'pantau']], ['database', 'Basis data', 'list']] },
-  { sec: 'Klub', cls: 'klub', items: [['musim'], ['klub'], ['staf']] },
+  { sec: 'Klub', cls: 'klub', items: [['musim'], ['klub'], ['fasilitas'], ['staf']] },
   { foot: true, cls: 'alat', items: [['cheat', 'Pusat Cheat', 'cheat', ['template']], ['atur']] },
 ];
 const navGroup = id => { for (const g of NAV_TREE) for (const it of g.items) { const ids = [it[0], ...(it[3] || [])]; if (ids.includes(id)) return ids; } return [id]; };
@@ -1013,6 +1014,79 @@ function mentorBody(d) {
     <li>Kelompok ${o.groupSize} orang (1 mentor + ${o.groupSize - 1} anak didik) agar pengaruh mentor tidak terbagi terlalu banyak.</li></ul></div></div>
   <div class="card"><h3>Semua pemain tim utama</h3>${tbl}</div>
   <div class="card"><h3>🔎 Cari mentor di klub lain${d.budget ? ` <small>nilai ≤ ${money(d.budget)}</small>` : ''}</h3><p class="muted" style="margin-top:0">Pemain senior (26–35) berkepribadian sangat baik (≥15) dan Kepemimpinan ≥12 — cocok dibeli/dipinjam sebagai mentor untuk skuad muda.</p>${mk}</div>`;
+}
+
+// ---------- Fasilitas klub (dibaca langsung dari memori FM, hanya baca) ----------
+const FAC = [
+  ['training', 'Fasilitas Latihan', '🏋️', 'Mempercepat perkembangan semua pemain senior & menahan penurunan pemain tua. Juga menarik pemain & staf.'],
+  ['youth', 'Fasilitas Junior', '🏫', 'Menentukan kualitas (PA) pemain hasil youth intake & perkembangan pemain akademi.'],
+  ['coaching', 'Pelatihan Akademi', '🧑‍🏫', 'Seberapa cepat pemain muda di akademi berkembang (dulu: Junior Coaching).'],
+  ['recruit', 'Rekrutmen Pemuda', '🔭', 'Luas jaringan pencari bakat muda: makin tinggi, makin banyak & makin berbakat calon intake.'],
+];
+const facWord = (k, v) => {
+  // Kata mengikuti layar Fasilitas FM27 versi Indonesia — dicocokkan: Liverpool (20 mutakhir, 16–17 Gemilang), Newcastle (16 luar biasa, 14 hebat, 13 Cukup, 17 Gemilang)
+  if (k === 'coaching' || k === 'recruit') return v >= 20 ? 'Luar biasa' : v >= 16 ? 'Gemilang' : v >= 14 ? 'Bagus' : v >= 11 ? 'Cukup' : v >= 9 ? 'Rata-rata' : 'Dasar';
+  return v >= 19 ? 'Mutakhir' : v >= 16 ? 'Luar biasa' : v >= 14 ? 'Hebat' : v >= 12 ? 'Bagus' : v >= 9 ? 'Cukup' : v >= 6 ? 'Dasar' : 'Minim';
+};
+const facTone = v => v >= 17 ? 'great' : v >= 14 ? 'good' : v >= 10 ? 'ok' : 'bad';
+async function pFasilitas(page) {
+  const qs = new URLSearchParams(location.hash.split('?')[1] || '');
+  const club = qs.get('club') || '';
+  page.innerHTML = `<div class="page-head"><div><h1>Fasilitas</h1><p>Fasilitas latihan & akademi klub, dibandingkan dengan seluruh liga — dibaca langsung dari FM27</p></div>
+    <div class="row-flex"><input id="fc_q" list="fc_l" placeholder="Lihat klub lain…" value="${esc(club)}" style="min-width:220px"><datalist id="fc_l"></datalist><button class="btn sm" id="fc_go">Tampilkan</button><button class="btn sm" id="fc_re" title="Baca ulang dari FM">↻</button></div></div>
+  <div id="fc_res">${loading()}</div>`;
+  const go = v => { location.hash = 'fasilitas' + (v ? '?club=' + encodeURIComponent(v) : ''); };
+  $('#fc_go').onclick = () => go($('#fc_q').value.trim());
+  $('#fc_q').onkeydown = e => { if (e.key === 'Enter') go(e.target.value.trim()); };
+  const load = async force => {
+    const box = $('#fc_res'); box.innerHTML = loading();
+    try {
+      const d = await api('/api/fasilitas?' + new URLSearchParams({ ...(club ? { club } : {}), ...(force ? { force: 1 } : {}) }));
+      if (d.clubs && !$('#fc_l').children.length) $('#fc_l').innerHTML = d.clubs.map(c => `<option value="${esc(c)}">`).join('');
+      if (d.error || !d.mine) { box.innerHTML = `<div class="card empty" style="padding:40px"><div style="font-size:34px">🏟️</div><b style="color:var(--ink)">${esc(d.error || 'Fasilitas klub ini belum terbaca dari FM27.')}</b><p class="muted">Pastikan FM27 terbuka dengan save dimuat. Ketik nama klub di atas untuk melihat klub lain.</p></div>`; if (!d.clubs) api('/api/fasilitas?club=Liverpool').then(x => x.clubs && ($('#fc_l').innerHTML = x.clubs.map(c => `<option value="${esc(c)}">`).join(''))).catch(() => { }); return; }
+      box.innerHTML = facBody(d); bindFac(box, d);
+    } catch (e) { failBox(box, e, () => load()); }
+  };
+  $('#fc_re').onclick = () => load(true);
+  load();
+}
+function facBody(d) {
+  const m = d.mine, rows = d.rows, n = rows.length;
+  const avg = k => rows.reduce((t, r) => t + r[k], 0) / n;
+  const rank = k => 1 + rows.filter(r => r[k] > m[k]).length;
+  const best = k => rows.reduce((a, r) => (r[k] > a[k] ? r : a), rows[0]);
+  const gaps = FAC.map(([k, nm]) => ({ k, nm, gap: m[k] - avg(k), v: m[k] })).sort((a, b) => a.gap - b.gap || a.v - b.v);
+  const weak = gaps.filter(g => g.v < 20);
+  const tip = { training: 'Minta dewan <b>meningkatkan fasilitas latihan</b> (Klub → Dewan → Permintaan → Fasilitas). Paling berdampak untuk tim senior.', youth: 'Minta dewan <b>meningkatkan fasilitas junior</b>. Berdampak ke kualitas youth intake berikutnya (butuh 1–2 musim).', coaching: 'Minta dewan <b>menambah dana pelatihan junior</b> (junior coaching). Biaya tahunan, efeknya ke perkembangan pemain akademi.', recruit: 'Minta dewan <b>memperluas rekrutmen pemuda</b>. Biaya tahunan, menaikkan jumlah & bakat calon intake.' };
+  const total = r => r.training + r.youth + r.coaching + r.recruit;
+  const sorted = [...rows].sort((a, b) => total(b) - total(a));
+  const rk = 1 + sorted.findIndex(r => r.mine);
+  return `<div class="fc-hero card"><div class="row-flex" style="gap:14px"><img class="fc-logo" src="/logo/${m.clubId || ''}" onerror="this.style.visibility='hidden'"><div><b style="font-size:20px">${esc(m.club)}</b><div class="muted">${esc(d.div || '')}${d.nation ? ' · ' + esc(d.nation) : ''}</div></div></div>
+    <div class="fc-tot"><small>Peringkat fasilitas di liga</small><b>${rk}<span>/${n}</span></b></div></div>
+  <div class="grid g4 fc-cards">${FAC.map(([k, nm, ico, why]) => `<div class="card fc-c"><div class="fc-h"><span>${ico}</span><b>${nm}</b></div>
+    <div class="fc-v"><b>${m[k]}</b><span class="badge ${facTone(m[k])}">${facWord(k, m[k])}</span></div>
+    <div class="fc-bar"><i style="width:${m[k] * 5}%"></i><em style="left:${avg(k) * 5}%" title="Rata-rata liga ${avg(k).toFixed(1)}"></em></div>
+    <div class="fc-meta"><span>#${rank(k)} dari ${n}</span><span>rata-rata liga ${avg(k).toFixed(1)}</span></div>
+    <p class="muted">${why}</p></div>`).join('')}</div>
+  <div class="grid g2 fc-mid"><div class="card"><h3>📌 Prioritas permintaan ke dewan</h3>${weak.length ? weak.slice(0, 3).map((g, i) => `<div class="fc-tip"><b class="fc-n">${i + 1}</b><div><b>${g.nm}</b> <span class="badge ${g.gap < -1 ? 'bad' : g.gap < 0 ? 'warn' : 'ok'}">${g.gap >= 0 ? '+' : ''}${g.gap.toFixed(1)} vs liga</span><p class="muted" style="margin:4px 0 0">${tip[g.k]}</p></div></div>`).join('') : '<p class="muted">Semua fasilitas sudah maksimal (20). 🎉</p>'}
+    <p class="muted" style="font-size:12px;margin:10px 0 0">💡 Dewan lebih mudah setuju bila klub sedang sukses & keuangan sehat. Permintaan yang sudah disetujui bisa langsung dirampungkan lewat <a href="#cheat">Pusat Cheat → Klub & Board</a> (mode Hybrid/Sandbox).</p></div>
+    <div class="card"><h3>🏆 Terbaik di liga</h3>${FAC.map(([k, nm, ico]) => { const b = best(k), tie = rows.filter(r => r[k] === b[k]), meTop = m[k] === b[k], show = meTop ? m : b; return `<div class="fc-best"><span>${ico} ${nm}</span><b>${esc(show.club)}${tie.length > 1 ? ` <small class="muted">+${tie.length - 1} klub</small>` : ''}</b><span class="badge ${facTone(b[k])}">${b[k]}</span>${meTop ? '<small class="muted">✓ Anda teratas</small>' : `<small class="muted">Anda ${m[k]} (${m[k] - b[k]})</small>`}</div>`; }).join('')}</div></div>
+  <div class="card"><h3>Semua klub ${esc(d.div || '')} <small>klik judul kolom untuk mengurutkan · klik klub untuk melihat fasilitasnya</small></h3><div class="tbl-wrap"><table class="tbl fc-tbl"><thead><tr><th data-fs="club">Klub</th>${FAC.map(([k, nm]) => `<th class="num" data-fs="${k}">${nm.replace('Fasilitas ', '')}</th>`).join('')}<th class="num sorted" data-fs="total">Total ↓</th></tr></thead><tbody>${facRows(sorted, total)}</tbody></table></div>
+  <p class="muted" style="font-size:12px;margin:8px 0 0">Nilai 1–20 sesuai data FM27 (di FM tampil sebagai kata, mis. “Sangat baik”). Dibaca dari memori game tanpa mengubah apa pun.</p></div>`;
+}
+const facRows = (rows, total) => rows.map(r => `<tr class="click${r.mine ? ' fc-me' : ''}" data-fc="${esc(r.club)}"><td>${r.clubId ? `<img src="/logo/${r.clubId}" class="fc-sl" onerror="this.remove()">` : ''}<b>${esc(r.club)}</b></td>${FAC.map(([k]) => `<td class="num"><span class="fc-pill ${facTone(r[k])}">${r[k]}</span></td>`).join('')}<td class="num"><b>${total(r)}</b></td></tr>`).join('');
+function bindFac(box, d) {
+  const total = r => r.training + r.youth + r.coaching + r.recruit; let sk = 'total', dir = -1;
+  const bind = () => box.querySelectorAll('tr[data-fc]').forEach(tr => tr.onclick = () => { location.hash = 'fasilitas?club=' + encodeURIComponent(tr.dataset.fc); });
+  box.querySelectorAll('th[data-fs]').forEach(th => th.onclick = () => {
+    const k = th.dataset.fs; dir = sk === k ? -dir : (k === 'club' ? 1 : -1); sk = k;
+    const v = r => k === 'total' ? total(r) : r[k];
+    const rows = [...d.rows].sort((a, b) => (k === 'club' ? a.club.localeCompare(b.club) : v(a) - v(b)) * dir);
+    box.querySelector('.fc-tbl tbody').innerHTML = facRows(rows, total);
+    box.querySelectorAll('th[data-fs]').forEach(x => { x.classList.toggle('sorted', x === th); x.textContent = x.textContent.replace(/ [↑↓]$/, '') + (x === th ? (dir > 0 ? ' ↑' : ' ↓') : ''); });
+    bind();
+  });
+  bind();
 }
 
 // ---------- Scouting (gaya Genie Scout) ----------
