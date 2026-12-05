@@ -2,6 +2,9 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.36 — 5 Des 2026
+- **Baru — Bahasa Inggris / Indonesia:** tombol **ID | EN** di bilah atas, atau Pengaturan → Bahasa / Language. Seluruh antarmuka (menu, halaman, tooltip, pesan, Pusat Cheat, taktik, latihan, nama atribut/peran/trait FM) bisa ditampilkan dalam bahasa Inggris. Nama pemain, klub & manajer tidak diterjemahkan. Format tanggal ikut bahasa yang dipilih.
+
 ## 27.1.35 — 5 Des 2026
 - **Baru — Fasilitas** (menu Klub): Fasilitas Latihan, Fasilitas Junior, Pelatihan Akademi & Rekrutmen Pemuda dibaca **langsung dari memori FM27** (hanya baca), dengan sebutan yang sama seperti layar Fasilitas FM, peringkat & rata-rata liga, **prioritas permintaan ke dewan**, terbaik di liga, dan tabel semua klub di liga (bisa diurutkan, klik klub untuk melihat fasilitasnya). Bisa melihat klub mana pun, juga saat menganggur.
 

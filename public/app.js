@@ -1,5 +1,6 @@
 'use strict';
 /* Asisten FM27 — antarmuka */
+const LOC = window.LANG === 'en' ? 'en-GB' : 'id-ID'; // format tanggal/angka mengikuti bahasa tampilan
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const api = async (u, opt) => { const r = await fetch(u, opt); const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; };
@@ -265,7 +266,7 @@ async function refreshStatus() {
   try { YI = await api('/api/youth'); } catch { YI = null; }
   if (VERSI && VERSI.app) document.title = 'Asisten FM27 v' + VERSI.app.version;
   const m = STATUS.meta || {};
-  $('#clubChip').innerHTML = STATUS.ok ? `${m.clubIds ? '' : ''}<img src="/logo/${STATUS.clubId || ''}" onerror="this.outerHTML='<span class=logo-ph>${esc((STATUS.club || '?')[0])}</span>'" id="clubLogo"><div><b>${esc(STATUS.club)}</b><span>${esc(m.manager || '')} · ${m.gameDate ? new Date(m.gameDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</span></div>` : '<div><b>Asisten FM27</b><span>Menunggu data</span></div>';
+  $('#clubChip').innerHTML = STATUS.ok ? `${m.clubIds ? '' : ''}<img src="/logo/${STATUS.clubId || ''}" onerror="this.outerHTML='<span class=logo-ph>${esc((STATUS.club || '?')[0])}</span>'" id="clubLogo"><div><b>${esc(STATUS.club)}</b><span>${esc(m.manager || '')} · ${m.gameDate ? new Date(m.gameDate).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</span></div>` : '<div><b>Asisten FM27</b><span>Menunggu data</span></div>';
   const age = STATUS.dumpAge != null ? Math.round(STATUS.dumpAge / 60000) : null;
   // Status: yang normal digabung jadi satu kapsul "Semua siap"; hanya yang bermasalah tampil dengan label
   const st = [
@@ -330,7 +331,7 @@ function renderGate() {
   if (g.dataset.k !== key) {
     g.dataset.k = key;
     const step = (st, n, t, s) => `<div class="gt-st ${st}"><i>${st === 'ok' ? '✓' : n}</i><div><b>${t}</b><small>${s}</small></div></div>`;
-    const date = m.gameDate && m.gameDateSource !== 'derived' ? new Date(m.gameDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const date = m.gameDate && m.gameDateSource !== 'derived' ? new Date(m.gameDate).toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     g.innerHTML = `<div class="gate-box">
       <div class="gt-head"><div class="gt-logo">⚽</div><div><small>Asisten FM27${VERSI && VERSI.app ? ' v' + esc(VERSI.app.version) : ''}</small><h1>${known ? 'Pilih Mode Karier' : 'Siapkan karier Anda'}</h1><p>Sebelum fitur Asisten dibuka, pilih dulu mode karier untuk save ini. Bila save ini sudah punya mode, Asisten langsung terbuka.</p></div></div>
       <div class="gt-steps">
@@ -410,7 +411,7 @@ function renderStatbar() {
   const o = STATUS.oda || {}; const m = STATUS.meta || {}; const y = STATUS.youth;
   const reading = o.state && o.state !== 'done' && o.state !== 'idle';
   const pct = o.progress != null ? Math.round(o.progress) + '%' : '';
-  const last = o.at ? new Date(o.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '—';
+  const last = o.at ? new Date(o.at).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) : '—';
   let yt = '';
   if (y && !y.unknown) {
     const rng = `${fmtDM(y.start)}–${fmtDM(y.end)}`;
@@ -427,7 +428,7 @@ function renderStatbar() {
     if (!seen) { try { localStorage.setItem(k, '1'); } catch { } youthPrompt(y); }
   }
 }
-const fmtDM = d => { const t = new Date(d + 'T00:00:00'); return isNaN(t) ? d : t.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }); };
+const fmtDM = d => { const t = new Date(d + 'T00:00:00'); return isNaN(t) ? d : t.toLocaleDateString(LOC, { day: 'numeric', month: 'short' }); };
 async function youthPrompt(y) {
   if (modeId() !== 'sandbox') return;
   const c = await api('/api/youth').catch(() => ({}));
@@ -440,7 +441,7 @@ async function youthPrompt(y) {
   bg.querySelector('[data-a="0"]').onclick = () => bg.remove();
   bg.querySelector('[data-a="1"]').onclick = () => { bg.remove(); location.hash = '#cheat'; setTimeout(() => { const t = document.querySelector('[data-tab-btn*="youth" i], [data-tab="youth"]'); if (t) t.click(); }, 400); };
 }
-const fmtDate = d => { if (!d) return ''; const t = new Date(d); return isNaN(t) ? d : t.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }); };
+const fmtDate = d => { if (!d) return ''; const t = new Date(d); return isNaN(t) ? d : t.toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' }); };
 async function launch(what) { try { const r = await post('/api/launch', { what }); toast(r.ok ? 'Dijalankan ✓' : r.error); } catch (e) { toast(e.message); } }
 async function reload() { await api('/api/reload'); await refreshStatus(); route(); toast('Data dimuat ulang'); }
 window.launch = launch; window.reload = reload;
@@ -776,9 +777,9 @@ async function odaOfis(hafiza) {
 }
 const odaHead = (t, sub) => `<div class="page-head"><h1>${esc(t)}</h1><p>${sub}</p></div>`;
 const odaEmpty = (t, msg) => `${odaHead(t, 'Data dari Teknik Oda')}<div class="card"><p class="muted">${esc(msg)}</p></div>`;
-const odaTgl = (d, wd = true) => { const x = new Date(String(d) + 'T00:00:00'); return isNaN(x) ? (d || '—') : x.toLocaleDateString('id-ID', wd ? { weekday: 'short', day: '2-digit', month: 'short' } : { day: '2-digit', month: 'short', year: 'numeric' }); };
+const odaTgl = (d, wd = true) => { const x = new Date(String(d) + 'T00:00:00'); return isNaN(x) ? (d || '—') : x.toLocaleDateString(LOC, wd ? { weekday: 'short', day: '2-digit', month: 'short' } : { day: '2-digit', month: 'short', year: 'numeric' }); };
 const odaRes = s => s ? `<span class="od-f od-${s}">${{ G: 'M', B: 'S', M: 'K' }[s] || s}</span>` : '';
-const odaN = (v, d = 1) => Number.isFinite(v) ? (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('id-ID') : '—';
+const odaN = (v, d = 1) => Number.isFinite(v) ? (Math.round(v * 10 ** d) / 10 ** d).toLocaleString(LOC) : '—';
 const odaOlcu = (lbl, val, sub = '', wide = '') => `<div class="od-o ${wide}"><small>${lbl}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
 function odaTabel(o, compact) {
   const t = o.tablo || []; if (!t.length) return '';
@@ -1965,7 +1966,7 @@ async function pTemplate(page) {
   const card = (t, det) => {
     const at = (det && det.attrs) || {}, bars = Object.entries(G).map(([n, ks]) => { const v = avg(at, ks); return v == null ? '' : `<div class="tpl-b"><small>${n}</small><i><u style="width:${(v / 20) * 100}%"></u></i><b>${v.toFixed(1)}</b></div>`; }).join('');
     const top = Object.entries(at).filter(([k]) => ![].concat(...Object.values(G)).includes(k) ? false : true).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([k, v]) => `<span class="badge good">${esc(k)} ${v}</span>`).join(' ');
-    return `<div class="card tpl-card" data-t="${esc(t.id)}"><div class="tpl-h"><div class="tpl-ic">${t.builtin ? '⭐' : '📋'}</div><div style="flex:1;min-width:0"><b>${esc(t.name)}</b>${t.builtin ? ' <span class="badge ok">bawaan</span>' : ''}<small class="muted">${t.info ? esc(t.info) : [t.pos ? 'Posisi ' + esc(t.pos) : '', t.from ? 'dari ' + esc(t.from) : '', t.at ? new Date(t.at).toLocaleDateString('id-ID') : '', t.traits ? 'dengan trait' : ''].filter(Boolean).join(' · ')}</small></div>
+    return `<div class="card tpl-card" data-t="${esc(t.id)}"><div class="tpl-h"><div class="tpl-ic">${t.builtin ? '⭐' : '📋'}</div><div style="flex:1;min-width:0"><b>${esc(t.name)}</b>${t.builtin ? ' <span class="badge ok">bawaan</span>' : ''}<small class="muted">${t.info ? esc(t.info) : [t.pos ? 'Posisi ' + esc(t.pos) : '', t.from ? 'dari ' + esc(t.from) : '', t.at ? new Date(t.at).toLocaleDateString(LOC) : '', t.traits ? 'dengan trait' : ''].filter(Boolean).join(' · ')}</small></div>
       ${t.ca ? `<div class="tpl-ca"><b>${t.ca}</b><small>CA</small></div><div class="tpl-ca"><b>${t.pa}</b><small>PA</small></div>` : ''}</div>
       ${bars ? `<div class="tpl-bars">${bars}</div>` : ''}${top ? `<div class="tpl-top">${top}</div>` : ''}
       <div class="tpl-apply"><input class="inp" list="tplPl" placeholder="Pasang ke pemain klub Anda…" data-pl><button class="btn primary sm" data-go>Terapkan</button></div>
@@ -2220,7 +2221,7 @@ async function pCheat(page) {
     $('#yToggle').textContent = on ? 'Matikan' : 'Aktifkan'; $('#yToggle').classList.toggle('primary', !on);
     $('#yStat').innerHTML = on ? `<span class="good">● aktif · PA ${Y.min}–${Y.max}</span>` : 'nonaktif';
     $('#yClub').textContent = 'Cakupan: ' + (Y.label || '—') + (on && Y.last && Y.last.error ? ' · ' + Y.last.error : on ? ' · menunggu hari intake' : '');
-    const S = Y.schedule || [], dm = s => { const [, m, d] = s.split('-'); return `${+d} ${['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][m - 1]}`; };
+    const S = Y.schedule || [], dm = s => { const [, m, d] = s.split('-'); return `${+d} ${new Date(2000, m - 1, 1).toLocaleDateString(LOC, { month: 'short' })}`; };
     $('#ySched').innerHTML = S.length ? `<div class="ysch-h">Jadwal intake dalam cakupan</div>` + S.slice(0, 8).map(s => `<div class="ysch"><b>${esc(s.nat)}</b><span class="muted">${s.clubs} klub${s.clubs <= 3 ? ' · ' + s.sample.map(esc).join(', ') : ''}</span><span>${s.unknown ? '<span class="muted">jadwal tidak diketahui</span>' : `${dm(s.start)} – ${dm(s.end)}`}</span><span class="ych ${s.phase || ''}">${s.unknown ? '—' : s.phase === 'berlangsung' ? 'berlangsung' : 'H-' + s.daysToStart}</span></div>`).join('') + (S.length > 8 ? `<div class="muted" style="font-size:12px">+${S.length - 8} negara lain</div>` : '') : '';
     $('#yLog').innerHTML = (Y.log || []).slice(0, 4).map(l => { const by = {}; l.players.forEach(x => (by[x.club || 'Klub'] = by[x.club || 'Klub'] || []).push(x)); return `<div class="advice">✓ ${new Date(l.at).toLocaleString('id')} — ${l.players.length} pemain intake${Object.entries(by).slice(0, 6).map(([k, v]) => `<br><b>${esc(k)}</b>: ${v.map(x => (x.name ? esc(x.name.split(' ').pop()) + ' ' : '') + 'PA ' + (x.from != null ? x.from + '→' : '') + x.pa).join(', ')}`).join('')}${Object.keys(by).length > 6 ? `<br><span class="muted">+${Object.keys(by).length - 6} klub lain</span>` : ''}</div>`; }).join('');
   };
@@ -2272,7 +2273,7 @@ async function pCheat(page) {
     const box = $('#dsBack'); if (!box) return; const d = await api('/api/destroy/restore').catch(e => ({ rows: [], err: e.message })), R = d.rows || [];
     box.innerHTML = `<div class="row-flex" style="justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:14px"><h3 style="margin:0">↩️ Kembalikan tim</h3>${R.length > 1 ? '<button class="btn sm" data-dsr="all">Kembalikan semua (' + R.length + ')</button>' : ''}</div>
       <p class="muted" style="font-size:12.5px;margin:6px 0 10px">Mental, atribut tersembunyi & kepribadian pulih ke sebelum dihancurkan (CA & atribut juga bila ikut diturunkan). Tetap bisa setelah save dimuat ulang. Perkembangan pemain sejak itu tidak hilang.</p>
-      ${R.length ? R.map(x => `<div class="cheat-item" style="align-items:center"><span style="flex:1"><b>${esc(x.name)}</b><br><small class="muted">${x.players} pemain · ${esc(x.detail)} · ${new Date(x.at).toLocaleString('id-ID')}</small></span><button class="btn primary sm" data-dsr="${x.id}">↩️ Kembalikan</button></div>`).join('') : `<p class="muted">${d.err ? 'Daftar tidak terbaca: ' + esc(d.err) : 'Tidak ada tim yang perlu dikembalikan di karier ini.'}</p>`}`;
+      ${R.length ? R.map(x => `<div class="cheat-item" style="align-items:center"><span style="flex:1"><b>${esc(x.name)}</b><br><small class="muted">${x.players} pemain · ${esc(x.detail)} · ${new Date(x.at).toLocaleString(LOC)}</small></span><button class="btn primary sm" data-dsr="${x.id}">↩️ Kembalikan</button></div>`).join('') : `<p class="muted">${d.err ? 'Daftar tidak terbaca: ' + esc(d.err) : 'Tidak ada tim yang perlu dikembalikan di karier ini.'}</p>`}`;
     box.querySelectorAll('[data-dsr]').forEach(b => b.onclick = async () => {
       const ids = b.dataset.dsr === 'all' ? R.map(x => x.id) : [Number(b.dataset.dsr)], nm = b.dataset.dsr === 'all' ? R.length + ' tim' : (R.find(x => x.id === ids[0]) || {}).name;
       try {
@@ -2357,7 +2358,7 @@ async function pCheat(page) {
 }
 function histHtml(h) {
   if (!h.length) return '<p class="muted" style="margin:0">Belum ada perubahan.</p>';
-  return h.map(x => `<div class="li" style="cursor:default"><div class="grow"><b>${esc(x.label)}</b><small>${new Date(x.at).toLocaleString('id-ID')} · ${x.n} nilai</small></div>${x.samePid !== false ? `<button class="btn sm" data-undo="${x.id}">Batalkan</button>` : '<span class="badge">sesi lama</span>'}</div>`).join('');
+  return h.map(x => `<div class="li" style="cursor:default"><div class="grow"><b>${esc(x.label)}</b><small>${new Date(x.at).toLocaleString(LOC)} · ${x.n} nilai</small></div>${x.samePid !== false ? `<button class="btn sm" data-undo="${x.id}">Batalkan</button>` : '<span class="badge">sesi lama</span>'}</div>`).join('');
 }
 
 // Buka di FM27: fokuskan jendela FM + salin nama ke clipboard untuk kotak pencarian FM
@@ -2520,6 +2521,7 @@ async function pAtur(page) {
   const F = [['dumpPath', 'File data pembaca (dump.json)', 'Ditulis oleh Teknik Oda / FMSuperScout saat FM terbuka'], ['readerExe', 'Program pembaca data', 'TeknikOda.exe'], ['genieDir', 'Folder Genie Scout (opsional)', 'Hanya untuk logo klub. Tanpa Genie Scout, semua fitur tetap jalan.']];
   page.innerHTML = `<div class="page-head"><div><h1>Pengaturan</h1><p>Lokasi file & sumber data</p></div></div>
   <div class="grid g-main"><div class="card">${F.map(([k, l, h]) => `<div class="field" style="margin-bottom:14px"><label>${l} ${st[k] ? (st[k].exists ? '<span class="badge good">ditemukan</span>' : '<span class="badge bad">tidak ada</span>') : ''}</label><input id="c_${k}" value="${esc(s[k])}"><small class="muted">${h}</small></div>`).join('')}
+    <div class="field" style="margin-bottom:14px" data-noi18n><label>${window.LANG === 'en' ? 'Language / Bahasa' : 'Bahasa / Language'}</label><select id="c_lang"><option value="id" ${window.LANG !== 'en' ? 'selected' : ''}>Bahasa Indonesia</option><option value="en" ${window.LANG === 'en' ? 'selected' : ''}>English</option></select><small class="muted">${window.LANG === 'en' ? 'Interface language. Player & club names are unchanged.' : 'Bahasa tampilan. Nama pemain & klub tidak berubah.'}</small></div>
     <div class="field" style="margin-bottom:14px"><label>Klub yang dianalisis</label><select id="c_club"><option value="">Otomatis (klub manajer)</option>${(STATUS?.clubs || []).map(c => `<option ${c === s.club ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><small class="muted">Berguna untuk menganalisis klub lawan</small></div>
     <button class="btn primary" id="saveCfg">Simpan</button></div>
   <div class="card" style="align-self:start"><h3>Tentang Sumber Data</h3><p style="line-height:1.6;margin:0">Asisten FM27 memakai:</p>
@@ -2528,6 +2530,7 @@ async function pAtur(page) {
     <div class="step"><b class="n">3</b><div><b>Genie Scout</b> (opsional) — hanya logo klub.</div></div>
     <p class="muted" style="margin-top:12px">Data dimuat ulang otomatis setiap kali file dump berubah.</p>
     <button class="btn" onclick="launch('reader')">${ic('play', 16)} Jalankan pembaca data</button></div></div>`;
+  $('#c_lang').onchange = e => window.setLang && window.setLang(e.target.value);
   $('#saveCfg').onclick = async () => { const b = {}; F.forEach(([k]) => b[k] = $('#c_' + k).value); b.club = $('#c_club').value; await post('/api/settings', b); await refreshStatus(); toast('Pengaturan disimpan'); pAtur(page); };
 }
 

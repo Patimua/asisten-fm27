@@ -347,3 +347,6 @@ body.gated { overflow: hidden; }
 .fc-pill{display:inline-block;min-width:30px;text-align:center;padding:2px 6px;border-radius:6px;font-weight:700;font-size:12.5px}
 .fc-pill.great{background:rgba(48,164,108,.25);color:#3ddc97}.fc-pill.good{background:rgba(59,130,246,.22);color:#7cb2ff}.fc-pill.ok{background:rgba(245,196,0,.18);color:#f5c400}.fc-pill.bad{background:rgba(229,72,77,.2);color:#ff6b6f}
 .fc-tbl th[data-fs]{cursor:pointer}
+.lang-tg{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;border:1px solid var(--line,rgba(127,127,127,.3));background:transparent;cursor:pointer;margin-right:8px;font:700 11px/1 inherit;letter-spacing:.04em}
+.lang-tg span{padding:5px 8px;border-radius:999px;color:var(--ink-3,#888)}.lang-tg span.on{background:var(--brand,#3b82f6);color:#fff}
+html[lang=en].i18n-wait .page{visibility:hidden}
