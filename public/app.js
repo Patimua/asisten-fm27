@@ -954,7 +954,7 @@ async function pMentor(page) {
     <div class="field"><label>Usia maks anak didik</label><input id="mt_a" type="number" min="15" max="25" value="${MT_ST.maxMenteeAge}"></div>
     <div class="field"><label>Usia min mentor</label><input id="mt_m" type="number" min="20" max="35" value="${MT_ST.minMentorAge}"></div>
     <div class="field"><label>Anggaran beli mentor (${cur()})</label><input id="mt_b" type="number" placeholder="kosong = semua" value="${MT_ST.budget}"></div>
-  </div><p class="muted" style="margin:8px 0 0;font-size:12px">ℹ️ Di FM, mentoring memindahkan sebagian <b>kepribadian</b> (Tekad, Profesionalisme, Ambisi, Tekanan, Temperamen, Sportivitas) dari pemain yang <b>berpengaruh</b> ke anggota kelompok. Mentor berkepribadian buruk justru menurunkan anak didiknya. FM hanya memasukkan pemain <b>tim utama</b>. Pasang kelompoknya di FM: <i>Latihan → Mentoring</i>.</p></div>
+  </div><p class="muted" style="margin:8px 0 0;font-size:12px">ℹ️ Di FM, mentoring memindahkan sebagian <b>kepribadian</b> (Tekad, Profesionalisme, Ambisi, Tekanan, Temperamen, Sportivitas) dari pemain yang <b>berpengaruh</b> ke anggota kelompok. Mentor berkepribadian buruk justru menurunkan anak didiknya. FM hanya memasukkan pemain <b>tim utama</b>. Tombol <b>▶ Pasang ke FM</b> membuat kelompoknya langsung di FM lewat Teknik Oda (atau manual: <i>Latihan → Mentoring</i>).</p></div>
   <div id="mt_res">${loading()}</div>`;
   const load = async () => {
     const box = $('#mt_res'); box.innerHTML = loading();
@@ -963,6 +963,8 @@ async function pMentor(page) {
       const d = await api('/api/mentor?' + p);
       if (d.error) { box.innerHTML = `<div class="card empty" style="padding:40px"><div style="font-size:34px">🧑‍🏫</div><b style="color:var(--ink)">${esc(d.error)}</b><p class="muted">Halaman ini terbuka otomatis saat Anda melatih klub.</p></div>`; return; }
       box.innerHTML = mentorBody(d);
+      box.querySelectorAll('[data-mtfm]').forEach(b => b.onclick = () => mtPasang(b.dataset.mtfm.split(',').map(Number), b.dataset.mtn, b, d));
+      mtFmNow();
     } catch (e) { failBox(box, e, load); }
   };
   let t; const deb = () => { clearTimeout(t); t = setTimeout(load, 350); };
@@ -970,6 +972,32 @@ async function pMentor(page) {
   $('#mt_m').oninput = e => { MT_ST.minMentorAge = Number(e.target.value) || 24; deb(); };
   $('#mt_b').oninput = e => { MT_ST.budget = e.target.value; deb(); };
   load();
+}
+// Pasang kelompok mentor ke FM lewat Teknik Oda (bukan cheat — sama seperti mengatur di FM, tersedia di semua mode)
+async function mtPasang(ids, n, btn, d) {
+  const name = id => (d.rows.find(r => r.id === id) || {}).name || id;
+  if (!(await ask({ icon: '🧑‍🏫', title: `Pasang Kelompok ${n} ke FM?`, body: `FM akan membuat <b>kelompok mentor baru</b> berisi: <b>${ids.map(name).map(esc).join(', ')}</b>.<br><br>Pemain yang sedang berada di kelompok lain akan dipindah oleh FM. Bisa dibatalkan (kelompok dihapus lagi). Jangan saat laga berlangsung.`, ok: 'Ya, pasang' }))) return;
+  btn.disabled = true; const t = btn.textContent; btn.textContent = 'Memasang lewat Teknik Oda…';
+  try {
+    const r = await post('/api/mentor/pasang', { ids });
+    if (r.ok) toast(`✓ Kelompok ${n} terpasang di FM: ${r.applied.join(', ')}${r.sinir ? ' (batas FM ' + r.sinir + ')' : ''}`, 'ok');
+    else await ask({ icon: '⚠️', title: 'Kelompok belum terpasang', body: esc(r.error || 'Ditolak FM'), ok: 'Tutup', cancel: 'OK' });
+  } catch (e) { toast('Gagal: ' + e.message); }
+  finally { if (btn.isConnected) { btn.disabled = false; btn.textContent = t; } mtFmNow(); }
+}
+async function mtFmNow() {
+  const el = $('#mt_fm'); if (!el) return;
+  try {
+    const r = await api('/api/mentor/fm'); if (!el.isConnected) return;
+    if (!r.ok) { el.innerHTML = `<p class="muted" style="font-size:12px">Kelompok di FM tidak terbaca: ${esc(r.error || '')}</p>`; return; }
+    const g = r.gruplar.length ? r.gruplar.map((x, i) => `<div><b>Kelompok ${i + 1}</b>: ${x.pemain.map(p => esc(p.name)).join(', ') || '<i class="muted">kosong</i>'}</div>`).join('') : '<span class="muted">Belum ada kelompok mentor di FM.</span>';
+    el.innerHTML = `<div class="card"><h3>📋 Kelompok mentor di FM sekarang</h3>${!r.izin ? '<p class="bad" style="margin-top:0">⚠️ FM tidak mengizinkan Anda mengatur mentoring. Di FM: <b>Staf → Tanggung Jawab → Latihan → Mentoring</b> → set ke Anda (Manajer).</p>' : ''}<div style="line-height:1.8">${g}</div>
+      ${r.batal ? `<button class="btn sm" id="mtUndo" style="margin-top:10px">↩️ Batalkan kelompok terakhir (${esc(r.batal.names.join(', '))})</button>` : ''}</div>`;
+    const u = $('#mtUndo'); if (u) u.onclick = async () => {
+      if (!(await ask({ icon: '↩️', title: 'Hapus kelompok ini dari FM?', body: esc(r.batal.names.join(', ')), ok: 'Ya, hapus' }))) return;
+      u.disabled = true; try { const x = await post('/api/mentor/batal', {}); toast(x.ok ? '↩️ Kelompok dihapus dari FM' : 'Gagal: ' + x.error, x.ok ? 'ok' : undefined); } catch (e) { toast('Gagal: ' + e.message); } mtFmNow();
+    };
+  } catch { }
 }
 const mtQ = q => `<span class="score ${sCls(q * 5)} mt-q" title="Kualitas kepribadian 1–20">${q.toFixed(1)}</span>`;
 const mtInf = v => `<span class="mt-inf" title="Pengaruh di skuad ${Math.round(v * 100)}%"><i style="width:${Math.round(v * 100)}%"></i></span>`;
@@ -994,7 +1022,8 @@ function mentorBody(d) {
   const o = d.opt, s = d.stats;
   const grp = d.groups.length ? `<div class="grid g3 mt-groups">${d.groups.map((g, i) => `<div class="card mt-g"><div class="mt-gh"><b>Kelompok ${i + 1}</b><span class="badge ${g.eff[1]}">${g.eff[0]}</span></div>
       <div class="mt-lbl">Mentor</div>${mtWho(g.mentor, ` · ${mtQ(g.mentor.q)} ${mtInf(g.mentor.inf)}`)}
-      <div class="mt-lbl">Anak didik</div>${g.mentees.map(y => mtWho(y, ` · ${mtQ(y.q)} <span class="badge ${y.eff[1]}" title="Perkiraan dorongan kepribadian">+${y.lift}</span>`)).join('')}</div>`).join('')}</div>`
+      <div class="mt-lbl">Anak didik</div>${g.mentees.map(y => mtWho(y, ` · ${mtQ(y.q)} <span class="badge ${y.eff[1]}" title="Perkiraan dorongan kepribadian">+${y.lift}</span>`)).join('')}
+      <button class="btn primary sm" style="margin-top:12px;width:100%" data-mtfm="${[g.mentor.id, ...g.mentees.map(y => y.id)].join(',')}" data-mtn="${i + 1}">▶ Pasang ke FM</button></div>`).join('')}</div>`
     : `<div class="card empty" style="padding:28px"><b style="color:var(--ink)">Belum ada kelompok yang layak</b><p class="muted">${s.mentors ? 'Tidak ada pemain muda tim utama yang butuh mentor.' : 'Belum ada mentor yang memenuhi syarat (kepribadian ≥ ' + o.minMentorQ + ', pengaruh ≥ ' + Math.round(o.minMentorInf * 100) + '%). Lihat “Cari mentor” di bawah.'}</p></div>`;
   const tox = d.toxic.length ? `<div class="card mt-warn"><h3>⛔ Jangan masukkan ke kelompok mentor</h3><p class="muted" style="margin-top:0">Berpengaruh besar tapi kepribadiannya buruk — anak didik akan meniru kebiasaan buruknya. Keluarkan dari kelompok mentor mana pun.</p>${d.toxic.map(r => mtWho(r, ` · ${mtQ(r.q)} ${mtInf(r.inf)} · Kontroversi ${r.con} · Profesional ${r.pro}`)).join('')}</div>` : '';
   const pro = d.promote.length ? `<div class="card"><h3>⬆️ Naikkan ke tim utama agar bisa dimentori</h3><p class="muted" style="margin-top:0">Pemain muda berbakat di tim cadangan/U-21 yang kepribadiannya masih bisa ditingkatkan. FM hanya membentuk kelompok mentor dari tim utama.</p>${d.promote.map(r => mtWho(r, ` · PA ${r.pa} · ${mtQ(r.q)}${r.mentor ? ` · cocok dengan <b>${esc(r.mentor)}</b> <span class="badge ${r.eff[1]}">+${r.lift}</span>` : ''}`)).join('')}</div>` : '';
@@ -1004,7 +1033,7 @@ function mentorBody(d) {
   const tbl = `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Pemain</th><th class="num">Usia</th><th>Kepribadian</th><th>Pengaruh</th><th class="num">Tekad</th><th class="num">Prof</th><th class="num">Ambisi</th><th class="num">Kontrov.</th><th class="num">Pimpin</th>${s.hasMinutes ? '<th class="num">Main</th><th class="num">Menit</th>' : ''}</tr></thead><tbody>${rows.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.name)}</b> <small class="muted">${esc(r.pos || '')}</small></td><td class="num">${r.age}</td><td>${mtQ(r.q)} ${persBadge(r.pers, r.persTone)}</td><td>${mtInf(r.inf)}</td><td class="num">${r.det ?? '—'}</td><td class="num">${r.pro ?? '—'}</td><td class="num">${r.amb ?? '—'}</td><td class="num">${r.con ?? '—'}</td><td class="num">${r.lead ?? '—'}</td>${s.hasMinutes ? `<td class="num">${r.apps ?? '—'}</td><td class="num">${r.min ?? '—'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   const mk = d.market.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Pemain</th><th class="num">Usia</th><th>Klub</th><th>Kepribadian</th><th class="num">Pimpin</th><th class="num">CA</th><th class="num">Nilai</th><th class="num">Gaji</th></tr></thead><tbody>${d.market.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.name)}</b> <small class="muted">${esc(r.pos || '')}</small></td><td class="num">${r.age}</td><td>${esc(r.club)}</td><td>${mtQ(r.q)} ${persBadge(r.pers, r.persTone)}</td><td class="num">${r.lead}</td><td class="num">${r.ca}</td><td class="num">${money(r.value)}</td><td class="num">${wage(r.wage)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Tidak ada mentor di pasar yang cocok dengan anggaran ini.</p>';
   return `<div class="grid g4 mt-kpi"><div class="card"><small>Calon mentor</small><b>${s.mentors}</b></div><div class="card"><small>Pemain muda tim utama</small><b>${s.mentees}</b></div><div class="card"><small>Kelompok disarankan</small><b>${d.groups.length}</b></div><div class="card ${s.toxic ? 'bad' : ''}"><small>Pengaruh buruk</small><b>${s.toxic}</b></div></div>
-  <h2 class="mt-h">Kelompok mentor yang disarankan</h2>${grp}
+  <h2 class="mt-h">Kelompok mentor yang disarankan</h2>${grp}<div id="mt_fm" style="margin-top:14px"></div>
   ${tox}<div class="grid g2">${pro}${spare}</div>${fine}
   <div class="grid g2 mt-mid"><div class="card"><h3>Peta skuad</h3>${mtMap(d.rows, o)}</div><div class="card"><h3>Cara membaca</h3><ul class="mt-help">
     <li><b>Kepribadian (1–20)</b> — gabungan Tekad, Profesionalisme, Ambisi, Tekanan, Temperamen & Sportivitas, dikurangi Kontroversi tinggi.</li>
@@ -1580,7 +1609,7 @@ async function openPlayer(id) {
         </div>
       </div>${status()}`;
     }
-    if (tab === 'cheat') return `<div class="grid g2"><div class="card"><h3>🚀 Push CA → PA <small>CA ${p.ca} → PA ${p.pa}</small></h3><div class="stage-row">${PSTAGE_BTNS.map(([k, n, pct], i) => `<button class="stage s${i}" data-pstage="${k}"><b>${n}</b><small>${pct}</small></button>`).join('')}</div><small class="muted">Halus 10% ±30 hari · Ringan 25% ±60 hari · Maks 50% ±120 hari game. Bertahap, tidak instan.</small></div><div class="card"><h3>Aksi Cepat</h3><div class="row-flex"><button class="btn" data-pq="pa">PA → 200</button><button class="btn" data-pq="hidden">Tersembunyi terbaik</button><button class="btn" data-pq="pers">Kepribadian teladan</button><button class="btn" data-pq="perpanjang">Kontrak +5 th</button><button class="btn" data-pq="gaji">Gaji −50%</button><button class="btn" data-pc="cedera">Pulihkan cedera</button><button class="btn" data-pc="ban">Hapus larangan</button><button class="btn" data-pc="bahagia">Bikin bahagia</button><button class="btn" data-pcit="1" title="Kewarganegaraan kedua negara liga klub Anda (Inggris untuk Premier League) — tidak perlu izin kerja & tidak dihitung non-UE">🛂 Lolos izin kerja & non-UE</button><button class="btn" data-pc="klausul">Hapus klausul rilis</button><button class="btn" data-pc="trait" title="Buang trait buruk dan pasang trait yang cocok dengan posisi & kakinya">🎯 Push trait</button><button class="btn sm" data-plat="1" title="Pasang latihan individu tercepat ke PA: peran latihan, fokus tambahan, intensitas (lewat Teknik Oda)">🏋️ Push latihan</button><button class="btn" data-preg="8,19,0">Daftarkan ke semua kompetisi</button><button class="btn" data-plove="1">❤️ Suka pada saya</button><button class="btn" data-prel="1">🤝 Klausul rilis ${money(relFeeGet())}</button></div><p class="muted" style="font-size:12.5px;margin:12px 0 0">Tip: di tab Ringkasan, klik angka atribut mana pun untuk mengubahnya langsung.</p></div></div>`;
+    if (tab === 'cheat') return `<div class="grid g2"><div class="card"><h3>🚀 Push CA → PA <small>CA ${p.ca} → PA ${p.pa}</small></h3><div class="stage-row">${PSTAGE_BTNS.map(([k, n, pct], i) => `<button class="stage s${i}" data-pstage="${k}"><b>${n}</b><small>${pct}</small></button>`).join('')}</div><small class="muted">Halus 10% ±30 hari · Ringan 25% ±60 hari · Maks 50% ±120 hari game. <b>Musiman</b> = tambahan ±10 CA per musim di atas perkembangan alami, diperbarui otomatis tiap ±300 hari (melambat dekat PA). Bertahap, tidak instan.</small></div><div class="card"><h3>Aksi Cepat</h3><div class="row-flex"><button class="btn" data-pq="pa">PA → 200</button><button class="btn" data-pq="hidden">Tersembunyi terbaik</button><button class="btn" data-pq="pers">Kepribadian teladan</button><button class="btn" data-pq="perpanjang">Kontrak +5 th</button><button class="btn" data-pq="gaji">Gaji −50%</button><button class="btn" data-pc="cedera">Pulihkan cedera</button><button class="btn" data-pc="ban">Hapus larangan</button><button class="btn" data-pc="bahagia">Bikin bahagia</button><button class="btn" data-pcit="1" title="Kewarganegaraan kedua negara liga klub Anda (Inggris untuk Premier League) — tidak perlu izin kerja & tidak dihitung non-UE">🛂 Lolos izin kerja & non-UE</button><button class="btn" data-pc="klausul">Hapus klausul rilis</button><button class="btn" data-pc="trait" title="Buang trait buruk dan pasang trait yang cocok dengan posisi & kakinya">🎯 Push trait</button><button class="btn sm" data-plat="1" title="Pasang latihan individu tercepat ke PA: peran latihan, fokus tambahan, intensitas (lewat Teknik Oda)">🏋️ Push latihan</button><button class="btn" data-preg="8,19,0">Daftarkan ke semua kompetisi</button><button class="btn" data-plove="1">❤️ Suka pada saya</button><button class="btn" data-prel="1">🤝 Klausul rilis ${money(relFeeGet())}</button></div><p class="muted" style="font-size:12.5px;margin:12px 0 0">Tip: di tab Ringkasan, klik angka atribut mana pun untuk mengubahnya langsung.</p></div></div>`;
     if (tab === 'analisis') { const proj = (p.paProj || paProject(p.raw, p.ca, p.pa, isGK)); const pv = paView && proj; return `<div class="grid g2"><div class="card">${paBar(proj)}<h3>Grafik Atribut${pv ? paLg() : ''}</h3>${pv ? fmRadar(proj, isGK, p.raw) : fmRadar(p.raw, isGK)}</div>
       <div class="card"><h3>Standar ${esc(p.assess?.posName || '')}</h3><p style="margin:0 0 10px">Level saat ini: <b>${esc(p.assess?.tier || '—')}</b></p>
       ${p.assess && p.assess.gaps.length ? `<p class="muted" style="margin:0 0 8px">Agar kelas dunia, atribut kunci ini perlu mencapai 16:</p>${p.assess.gaps.map(g => `<div class="fm-attr"><span>${esc(g.label)}</span><b class="${aCls(g.v)}">${g.v} → ${g.need}</b></div>`).join('')}` : '<div class="advice">Semua atribut kunci sudah di level kelas dunia.</div>'}
@@ -1778,6 +1807,7 @@ function bindOdaLatihan(page) {
     const det = d.rows.filter(x => x.date);
     out.innerHTML = '<div><b>' + d.readable + '</b> dari ' + d.weeks + ' minggu terbaca di FM · <b>' + d.changes + '</b> sesi ' + (d.dry ? 'akan diubah' : 'dikirim') + (d.applied != null ? ' · <b>' + d.applied + '</b> diterapkan' + (d.failed && d.failed.length ? ', ' + d.failed.length + ' ditolak FM' : '') : '') + '</div>'
       + '<div style="margin:6px 0">' + weeks.map(w => '<span class="badge ' + (w.status === 'dikunci FM' ? 'warn' : /diubah/.test(w.status) ? 'ok' : '') + '" style="margin:2px" title="' + esc(w.program || '') + '">' + esc(w.week) + ': ' + esc(w.status) + '</span>').join('') + '</div>'
+      + (d.stop ? '<div class="bad">⚠️ Terhenti: ' + esc(d.stop) + '. Yang sudah masuk tetap bisa dibatalkan.</div>' : '')
       + (d.failed && d.failed.length ? '<div class="muted">Ditolak: ' + d.failed.map(f => esc(f.gun + ' slot ' + (f.sira + 1) + ' (' + (ODA_WHY[f.neden] || f.neden || '?') + ')')).join(', ') + '</div>' : '')
       + (det.length ? '<details' + (d.dry ? ' open' : '') + '><summary class="muted">Rincian sesi (' + det.length + ')</summary><div style="max-height:260px;overflow:auto">' + det.slice(0, 300).map(x => '<div>' + esc(x.date) + ' · sesi ' + (x.slot + 1) + ': ' + esc(x.from) + ' → <b>' + esc(x.to) + '</b></div>').join('') + '</div></details>' : '');
   };
@@ -2007,22 +2037,25 @@ async function runCheat(action, scope, params, confirmTxt) {
   toast('Menerapkan ke FM27…', 'info');
   try {
     const r = await post('/api/cheat/run', { action, scope, params });
+    if (r.musiman) { toast(`📅 ${r.players} pemain masuk Push Musiman: +±10 CA per musim, diperbarui otomatis (Sandbox).`, 'ok'); try { pushList(); } catch { } return r; }
     toast(r.msg && !r.ok ? r.msg : `✓ Selesai: ${r.players ?? r.ok} diubah${r.avgGain ? ` · rata-rata CA +${r.avgGain}` : ''}${r.full ? ` · ${r.full} tidak muat (slot penuh)` : ''}${r.bad ? ` · ${r.bad} gagal` : ''}`, r.msg && !r.ok ? 'info' : 'ok');
     return r;
   } catch (e) { toast('Gagal: ' + e.message); return null; }
 }
 window.runCheat = runCheat;
 // Push CA→PA pemain dibatasi maksimal 50% jarak CA→PA per klik (permintaan pengguna 4 Des)
-const PSTAGE_BTNS = [['halus', 'Halus', '10% · ±30 hari'], ['ringan', 'Ringan', '25% · ±60 hari'], ['sedang', 'Maks', '50% · ±120 hari']];
+const PSTAGE_BTNS = [['halus', 'Halus', '10% · ±30 hari'], ['ringan', 'Ringan', '25% · ±60 hari'], ['sedang', 'Maks', '50% · ±120 hari'], ['musiman', '📅 Musiman', '+10 CA/musim · otomatis']];
 const STAGE_BTNS = [['halus', 'Halus', '10%'], ['ringan', 'Ringan', '25%'], ['sedang', 'Sedang', '50%'], ['cepat', 'Cepat', '75%'], ['instan', 'Instan', '100%']];
 
 // Daftar push CA bertahap yang sedang berjalan (+ batal)
 async function pushList() {
   const box = $('#pushList'); if (!box) return;
   let r; try { r = await api('/api/push'); } catch { box.innerHTML = ''; return; }
-  if (!r.rows.length) { box.innerHTML = '<small class="muted">Belum ada push yang berjalan.</small>'; return; }
+  const wait = r.waiting || [];
+  if (!r.rows.length && !wait.length) { box.innerHTML = '<small class="muted">Belum ada push yang berjalan.</small>'; return; }
   box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:13px">Sedang berjalan (${r.rows.length})</b><button class="btn sm" data-pbatal="semua">Batalkan semua</button></div>${r.mode !== 'sandbox' ? '<small class="muted">Berhenti sementara: push hanya berjalan di Mode Sandbox.</small>' : ''}
-    <div style="max-height:260px;overflow:auto;margin-top:6px">${r.rows.map(x => `<div style="display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(127,127,127,.15)"><div><b>${esc(x.name)}</b> <small class="muted">CA ${x.now} → target ${x.target} (awal ${x.start}) · selesai ${esc(x.end)}</small><div style="height:5px;border-radius:3px;background:rgba(127,127,127,.2);margin-top:4px"><div style="height:100%;width:${x.pct}%;background:#2bd47d;border-radius:3px"></div></div></div><small>${x.pct}%</small><button class="btn sm" data-pbatal="${x.uid}">Batal</button></div>`).join('')}</div>`;
+    <div style="max-height:260px;overflow:auto;margin-top:6px">${r.rows.map(x => `<div style="display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(127,127,127,.15)"><div><b>${esc(x.name)}</b>${x.musiman ? ' <span class="badge ok" title="Push Musiman: diperbarui otomatis tiap musim. Batal = berhenti dari Push Musiman.">📅 musiman</span>' : ''} <small class="muted">CA ${x.now} → target ${x.target} (awal ${x.start}) · selesai ${esc(x.end)}</small><div style="height:5px;border-radius:3px;background:rgba(127,127,127,.2);margin-top:4px"><div style="height:100%;width:${x.pct}%;background:#2bd47d;border-radius:3px"></div></div></div><small>${x.pct}%</small><button class="btn sm" data-pbatal="${x.uid}">Batal</button></div>`).join('')}
+    ${wait.map(x => `<div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(127,127,127,.15)"><div><b>${esc(x.name)}</b> <span class="badge ok">📅 musiman</span> <small class="muted">${x.ca != null && x.pa != null && x.pa - x.ca < 2 ? 'CA sudah di PA — berhenti sendiri' : 'menunggu rencana berikutnya'} (CA ${x.ca ?? '?'} / PA ${x.pa ?? '?'})</small></div><button class="btn sm" data-pbatal="${x.uid}">Batal</button></div>`).join('')}</div>`;
   box.querySelectorAll('[data-pbatal]').forEach(b => b.onclick = async () => { await post('/api/push', { batal: b.dataset.pbatal }); toast('Push dibatalkan (CA yang sudah naik tetap)'); pushList(); });
 }
 async function pCheat(page) {
@@ -2044,7 +2077,7 @@ async function pCheat(page) {
   <div id="actP"><h3 class="sec-h">2 · Aksi Pemain</h3><div class="grid g2">
     <div class="card"><h3>🚀 Push CA → PA <small>pilih kecepatan</small></h3><p class="muted" style="margin:0 0 12px;font-size:13px">Menaikkan kemampuan saat ini mendekati potensi. Persentase = target kenaikan dari jarak CA→PA (maksimal 50%). Tidak instan: CA naik sedikit demi sedikit tiap hari game. Klik ulang hanya menaikkan target, tidak pernah melewati 50%.</p>
       <div class="stage-row">${PSTAGE_BTNS.map(([k, n, pct], i) => `<button class="stage s${i}" data-stage="${k}"><b>${n}</b><small>${pct}</small></button>`).join('')}</div>
-      <small class="muted"><b>Halus</b> = naik 10% jarak CA→PA dalam ±30 hari game · <b>Ringan</b> = 25% dalam ±60 hari · <b>Maks</b> = 50% dalam ±120 hari (±4 bulan). Kenaikan dibagi rata per hari, tidak instan. Atribut berkembang lewat latihan FM.</small><div id="pushList" style="margin-top:12px"></div></div>
+      <small class="muted"><b>Halus</b> = naik 10% jarak CA→PA dalam ±30 hari game · <b>Ringan</b> = 25% dalam ±60 hari · <b>Maks</b> = 50% dalam ±120 hari (±4 bulan) · <b>📅 Musiman</b> = tambahan ±10 CA per musim di atas perkembangan alami FM (alami 10–20 → jadi ±20–30), rencana baru dibuat otomatis tiap ±300 hari sampai mendekati PA; makin dekat PA makin kecil. Kenaikan dibagi rata per hari, tidak instan. Atribut berkembang lewat latihan FM.</small><div id="pushList" style="margin-top:12px"></div></div>
     <div class="card"><h3>💎 Potensi (PA)</h3><p class="muted" style="margin:0 0 12px;font-size:13px">Tetapkan potensi maksimal. 200 = batas tertinggi FM.</p>
       <div class="row-flex"><input id="paVal" type="number" value="200" min="1" max="200" class="inp" style="width:90px"><button class="btn primary" id="paBtn">Terapkan PA</button></div>
       <h3 style="margin-top:18px">🧠 Mental & Tersembunyi</h3><div class="row-flex"><button class="btn" id="hidBtn">Atribut tersembunyi terbaik</button><button class="btn" id="persBtn">Kepribadian teladan</button></div>
@@ -2372,8 +2405,22 @@ window.openInFM = openInFM;
 // Notifikasi update aplikasi (seperti FM Live Editor): muncul sekali per versi baru, bisa ditunda
 async function cekUpdate(manual) {
   let u; try { u = await api('/api/app-update' + (manual ? '?force=1' : '')); } catch { if (manual) toast('Tidak bisa memeriksa update (offline?)', 'info'); return; }
+  // baru saja diperbarui otomatis → beri tahu sekali
+  if (u.done && u.done.to === u.current && localStorage.getItem('asisten.updDone') !== u.done.to) {
+    localStorage.setItem('asisten.updDone', u.done.to);
+    toast(`✓ Asisten diperbarui otomatis ke v${u.done.to}`, 'ok');
+    if (window.showChangelog) setTimeout(() => window.showChangelog(), 1200);
+  }
   if (u.error) { if (manual) toast('Tidak bisa memeriksa update: ' + u.error, 'info'); return; }
   if (!u.newer) { if (manual) toast('Asisten sudah versi terbaru (' + u.current + ')', 'ok'); return; }
+  // Salinan terpasang: update diunduh & dipasang sendiri tanpa ditanya — cukup pemberitahuan
+  if (u.auto) {
+    if (u.auto.state === 'error') { if (manual) toast('Update otomatis gagal: ' + u.auto.error + ' — dicoba lagi nanti', 'info'); return; }
+    const k = 'asisten.updNote.' + u.latest;
+    if (manual || sessionStorage.getItem(k) !== '1') { sessionStorage.setItem(k, '1'); toast(`⬆️ Pembaruan v${u.latest} tersedia — Asisten mengunduh & memasangnya otomatis, lalu terbuka lagi sendiri.`, 'info'); }
+    clearTimeout(cekUpdate.t); cekUpdate.t = setTimeout(() => cekUpdate(false), 20000); // pantau sampai terpasang
+    return;
+  }
   if (!manual && localStorage.getItem('asisten.updSkip') === u.latest) return;
   const notes = (u.notes || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).slice(0, 14).map(x => '<div>' + esc(x.replace(/^[-*#]+\s*/, '• ')) + '</div>').join('');
   const ok = await ask({ icon: '⬆️', title: 'Update tersedia!', ok: 'Unduh Update', cancel: 'Nanti',

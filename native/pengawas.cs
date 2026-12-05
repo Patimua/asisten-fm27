@@ -1,4 +1,5 @@
-// pengawas — membuka Asisten FM27 setiap kali Teknik Oda dibuka.
+// pengawas — membuka Asisten FM27 setiap kali FM27 atau Teknik Oda dibuka.
+// Pemicu tambahan: proses fm.exe (Football Manager 27) baru muncul → Asisten dibuka (sekaligus Teknik Oda lewat peluncur).
 // Dua pemicu (dicek tiap 0,5 dtk, hampir tanpa CPU):
 //   1. proses TeknikOda.exe baru muncul (Teknik Oda dinyalakan), atau
 //   2. jendela Teknik Oda menjadi jendela aktif (dibuka lagi dari tray / taskbar). Membuka Teknik Oda yang sudah
@@ -56,11 +57,15 @@ static class Pengawas {
   [STAThread] static void Main() {
     bool fresh; MX = new Mutex(true, "AsistenFM27_pengawas", out fresh); if (!fresh) return;
     var known = new HashSet<int>(Process.GetProcessesByName("TeknikOda").Select(p => p.Id));
+    var knownFm = new HashSet<int>(Process.GetProcessesByName("fm").Select(p => p.Id));
     bool wasFg = false; DateTime last = DateTime.MinValue;
     while (true) {
       try {
         var now = Process.GetProcessesByName("TeknikOda").Select(p => p.Id).ToList();
         bool started = now.Any(id => !known.Contains(id)); known = new HashSet<int>(now);
+        var nowFm = Process.GetProcessesByName("fm").Select(p => p.Id).ToList();
+        bool fmStarted = nowFm.Any(id => !knownFm.Contains(id)); knownFm = new HashSet<int>(nowFm);
+        if (fmStarted && (DateTime.Now - last).TotalSeconds > 8) { last = DateTime.Now; Launch("FM27 dinyalakan"); }
         uint fp = 0; GetWindowThreadProcessId(GetForegroundWindow(), out fp);
         bool fg = now.Contains((int)fp) || IsOda(fp);
         if ((started || (fg && !wasFg)) && (DateTime.Now - last).TotalSeconds > 8) { last = DateTime.Now; Launch(started ? "Teknik Oda dinyalakan" : "jendela Teknik Oda dibuka"); }

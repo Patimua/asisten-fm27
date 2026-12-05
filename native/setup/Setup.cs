@@ -216,7 +216,7 @@ class SetupForm : Form
 
         cDesk = Box(ref y, "Shortcut di Desktop", true);
         cStart = Box(ref y, "Shortcut di Start Menu", true);
-        cWatch = Box(ref y, "Buka Asisten otomatis setiap kali Teknik Oda dibuka (pengawas kecil di Startup Windows)", true);
+        cWatch = Box(ref y, "Buka Asisten otomatis saat FM27 atau Teknik Oda dibuka (pengawas kecil di Startup Windows)", true);
         cPlugin = Box(ref y, "Pasang plugin Jembatan ke FM (eksperimental — untuk tombol \"Terapkan ke FM\" di Latihan)", false);
         cRun = Box(ref y, "Jalankan Asisten FM27 setelah selesai", true);
         y += 6;
@@ -361,6 +361,48 @@ static class Uninstall
     }
 }
 
+// Update otomatis: "Setup.exe /silent" (dijalankan oleh server Asisten). Tanpa jendela & tanpa pertanyaan:
+// hentikan Asisten → timpa berkas aplikasi (folder data\ tidak disentuh) → perbarui registry → buka Asisten lagi.
+// Shortcut & pengawas mengikuti pilihan saat pertama dipasang (tidak dibuat ulang). Catatan: data\update.log.
+static class Silent
+{
+    public static void Run()
+    {
+        bool fresh; var mx = new Mutex(true, "AsistenFM27_setup_silent", out fresh); if (!fresh) return;
+        var dir = Installer.InstalledDir();
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return; // hanya memperbarui pemasangan yang sudah ada
+        var data = Path.Combine(dir, "data"); Directory.CreateDirectory(data);
+        var log = Path.Combine(data, "update.log");
+        Action<string> L = s => { try { File.AppendAllText(log, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + s + "\r\n"); } catch { } };
+        var old = Installer.InstalledVersion() ?? "?";
+        bool winOpen = Process.GetProcessesByName("Asisten FM27").Length > 0;
+        L("update senyap " + old + " -> " + Info.Version + (winOpen ? " (jendela terbuka)" : ""));
+        string err = null;
+        try
+        {
+            Installer.StopRunning(dir);
+            Installer.Extract("app.zip", dir, null, true);
+            if (Directory.Exists(Path.Combine(dir, "native", "jembatan"))) Installer.Extract("jembatan.zip", Path.Combine(dir, "native", "jembatan"), null, false);
+            var un = Path.Combine(dir, "Uninstall Asisten FM27.exe");
+            try { File.Copy(Application.ExecutablePath, un, true); } catch { }
+            Installer.Register(dir, un);
+            File.WriteAllText(Path.Combine(data, "update-done.json"), "{\"from\":\"" + old + "\",\"to\":\"" + Info.Version + "\",\"at\":\"" + DateTime.Now.ToString("s") + "\"}");
+            L("selesai");
+        }
+        catch (Exception e) { err = e.Message; L("GAGAL: " + e); }
+        // Nyalakan lagi: pengawas (bila dipasang di Startup), lalu jendela Asisten bila tadi terbuka, atau server saja
+        try { var wl = Path.Combine(Shell.Startup, "Pengawas Teknik Oda (Asisten FM27).lnk"); if (File.Exists(wl)) Process.Start("wscript.exe", "\"" + Path.Combine(dir, Info.Watcher) + "\""); } catch { }
+        try
+        {
+            var appExe = Path.Combine(dir, "native", "app", "Asisten FM27.exe");
+            if (winOpen && File.Exists(appExe)) Process.Start(new ProcessStartInfo(appExe) { WorkingDirectory = Path.GetDirectoryName(appExe) });
+            else Process.Start(new ProcessStartInfo("wscript.exe", "\"" + Path.Combine(dir, Info.Launcher) + "\" /server") { WorkingDirectory = dir });
+        }
+        catch (Exception e) { L("gagal membuka lagi: " + e.Message); }
+        GC.KeepAlive(mx);
+    }
+}
+
 static class Program
 {
     [STAThread]
@@ -368,6 +410,7 @@ static class Program
     {
         Application.EnableVisualStyles();
         if (args.Length > 0 && (args[0] == "/uninstall" || args[0] == "/uninstall2")) { Uninstall.Run(args); return; }
+        if (args.Length > 0 && args[0] == "/silent") { Silent.Run(); return; }
         // Uji tanpa efek samping: ekstrak isi installer ke folder tertentu (tanpa shortcut/registry/menghentikan Asisten)
         if (args.Length > 1 && args[0] == "/selftest")
         {

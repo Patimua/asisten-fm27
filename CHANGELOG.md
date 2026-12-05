@@ -2,6 +2,14 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.37 — 5 Des 2026
+- **Update otomatis senyap:** Asisten tidak lagi menawarkan update. Versi baru diunduh dari rilis GitHub resmi, dicek keutuhannya, lalu dipasang sendiri tanpa jendela installer. Hanya muncul pemberitahuan *"Asisten FM27 sedang diperbarui"*, lalu Asisten terbuka lagi sendiri dan menampilkan apa yang baru. Data Anda tidak disentuh. Catatan proses: data\update.log.
+- **Buka otomatis saat FM27 dijalankan:** pengawas kecil kini juga membuka Asisten (dan Teknik Oda) begitu Football Manager 27 dinyalakan, bukan hanya saat Teknik Oda dibuka.
+- **Mentoring → Pasang ke FM:** tombol **▶ Pasang ke FM** di tiap usulan kelompok mentor membuat kelompok itu langsung di FM lewat Teknik Oda (sama seperti mengatur sendiri di Latihan → Mentoring). Daftar kelompok yang sedang ada di FM ikut ditampilkan, dan setiap pemasangan bisa dibatalkan.
+- **Push Musiman (Sandbox):** pemain yang didaftarkan mendapat rencana +±10 CA tersebar sepanjang musim di atas perkembangan alami FM, diperbarui otomatis tiap musim dan makin kecil saat mendekati PA.
+- **Perbaikan latihan lewat Teknik Oda:** jadwal sesi dikirim paling banyak 4 perubahan per permintaan (sesuai batas Oda), ID manajer save dipakai untuk semua perintah, dan bila latihan individu dipegang staf, Asisten memberi tahu cara mengubahnya di Staf → Tanggung Jawab.
+- Pencocokan catatan Mode Karier lebih tepat untuk save saat manajer menganggur.
+
 ## 27.1.36 — 5 Des 2026
 - **Baru — Bahasa Inggris / Indonesia:** tombol **ID | EN** di bilah atas, atau Pengaturan → Bahasa / Language. Seluruh antarmuka (menu, halaman, tooltip, pesan, Pusat Cheat, taktik, latihan, nama atribut/peran/trait FM) bisa ditampilkan dalam bahasa Inggris. Nama pemain, klub & manajer tidak diterjemahkan. Format tanggal ikut bahasa yang dipilih.
 
