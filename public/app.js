@@ -25,7 +25,7 @@ const toast = (m, kind) => {
 function ask({ icon = '⚡', title, body = '', ok = 'Lanjutkan', cancel = 'Batal', tone = '', noEnter = false }) {
   return new Promise(res => {
     const bg = document.createElement('div'); bg.className = 'modal-bg';
-    bg.innerHTML = `<div class="modal ${tone}" role="dialog" aria-modal="true" aria-labelledby="mT"><div class="mi">${icon}</div><h2 id="mT">${esc(title)}</h2><div class="mb">${body}</div><div class="ma"><button class="btn" data-a="0">${esc(cancel)}</button><button class="btn primary" data-a="1">${esc(ok)}</button></div></div>`;
+    bg.innerHTML = `<div class="modal ${tone}" role="dialog" aria-modal="true" aria-labelledby="mT"><div class="mi">${icon}</div><h2 id="mT">${esc(title)}</h2><div class="mb">${body}</div><div class="ma">${cancel === null ? '' : `<button class="btn" data-a="0">${esc(cancel)}</button>`}<button class="btn primary" data-a="1">${esc(ok)}</button></div></div>`;
     const done = v => { bg.remove(); document.removeEventListener('keydown', key, true); res(v); };
     const key = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } if (e.key === 'Enter' && !noEnter) { e.preventDefault(); done(true); } };
     bg.onclick = e => { if (e.target === bg) done(false); const b = e.target.closest('[data-a]'); if (b) done(b.dataset.a === '1'); };
@@ -892,7 +892,7 @@ async function pMedis(page) {
   page.innerHTML = `${odaHead('Medis', `${ids.length} pemain cedera`)}
     <div class="card"><h3>Cedera <small>${ids.length}</small></h3>${inj.length ? `<table class="od-lig"><thead><tr><th>Pemain</th><th>Posisi</th><th>Usia</th><th>CA</th></tr></thead><tbody>${inj.map(p => `<tr data-id="${p.id}" class="clk"><td><b>${esc(p.name)}</b></td><td>${esc(p.pos || p.position || '')}</td><td>${p.age ?? ''}</td><td>${p.ca ?? ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Tidak ada pemain cedera. 👍</p>'}
       <p class="muted" style="margin-top:10px">Pemulihan instan ada di Pusat Cheat → Kondisi (Mode Sandbox).</p></div>
-    ${(o.cezalilar || []).length ? `<div class="card"><h3>Larangan bertanding <small>${o.cezalilar.length}</small></h3>${o.cezalilar.map(id => `<div>${esc((by.get(id) || {}).name || '#' + id)}</div>`).join('')}</div>` : ''}`;
+    ${(o.cezalilar || []).length ? `<div class="card"><h3>Larangan bertanding <small>${o.cezalilar.length}</small></h3><table class="od-lig"><thead><tr><th>Pemain</th><th>Posisi</th><th>Sisa larangan</th><th>Berlaku di</th></tr></thead><tbody>${o.cezalilar.map(c => { const id = c && typeof c === 'object' ? c.id : c, p = by.get(id) || {}; return `<tr data-id="${id}" class="clk"><td><b>${esc(p.name || 'Pemain #' + id)}</b></td><td>${esc(p.pos || p.position || '')}</td><td>${c && c.mac ? c.mac + ' laga' : '—'}</td><td>${esc((c && c.kapsam) || '—')}</td></tr>`; }).join('')}</tbody></table></div>` : ''}`;
   page.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => typeof openPlayer === 'function' && openPlayer(Number(tr.dataset.id)));
 }
 
@@ -964,6 +964,7 @@ async function pMentor(page) {
       if (d.error) { box.innerHTML = `<div class="card empty" style="padding:40px"><div style="font-size:34px">🧑‍🏫</div><b style="color:var(--ink)">${esc(d.error)}</b><p class="muted">Halaman ini terbuka otomatis saat Anda melatih klub.</p></div>`; return; }
       box.innerHTML = mentorBody(d);
       box.querySelectorAll('[data-mtfm]').forEach(b => b.onclick = () => mtPasang(b.dataset.mtfm.split(',').map(Number), b.dataset.mtn, b, d));
+      const all = $('#mtAll'); if (all) all.onclick = () => mtPasangSemua(box, d, all);
       mtFmNow();
     } catch (e) { failBox(box, e, load); }
   };
@@ -985,6 +986,25 @@ async function mtPasang(ids, n, btn, d) {
   } catch (e) { toast('Gagal: ' + e.message); }
   finally { if (btn.isConnected) { btn.disabled = false; btn.textContent = t; } mtFmNow(); }
 }
+// Pasang semua kelompok yang disarankan. Kelompok lama di FM dicadangkan lalu diganti (bisa dipulihkan dengan satu tombol).
+async function mtPasangSemua(box, d, btn) {
+  const groups = [...box.querySelectorAll('[data-mtfm]')].map(b => ({ ids: b.dataset.mtfm.split(',').map(Number), n: b.dataset.mtn, b }));
+  const name = id => (d.rows.find(r => r.id === id) || {}).name || id;
+  let cur = 0; try { const f = await api('/api/mentor/fm'); cur = f.ok ? f.gruplar.length : 0; } catch { }
+  const list = '<div class="mt-askl">' + groups.map(g => '<div><b>Kelompok ' + g.n + '</b> ' + g.ids.map(name).map(esc).join(', ') + '</div>').join('') + '</div>';
+  if (!(await ask({ icon: '🧑‍🏫', title: `Pasang ${groups.length} kelompok mentor ke FM?`, ok: cur ? 'Ganti semua' : 'Ya, pasang semua',
+    body: (cur ? `<p>Di FM sekarang ada <b>${cur} kelompok</b>. Kelompok lama itu <b>dicadangkan</b>, dihapus, lalu diganti dengan kelompok saran di bawah. Bisa dikembalikan kapan saja dengan <b>↩️ Pulihkan kelompok lama</b>.</p>` : '<p>FM membuat kelompok baru berikut, satu per satu:</p>') + list + '<p class="muted" style="margin-bottom:0">Simpan game di FM dulu. Jangan saat laga berlangsung.</p>' }))) return;
+  const t = btn.textContent; btn.disabled = true; btn.textContent = cur ? 'Mengganti kelompok di FM…' : 'Memasang kelompok…';
+  groups.forEach(g => { g.b.disabled = true; g.b.textContent = 'Menunggu…'; });
+  let r; try { r = await post('/api/mentor/ganti-semua', { groups: groups.map(g => g.ids) }); } catch (e) { r = { ok: false, error: e.message, res: [] }; }
+  btn.disabled = false; btn.textContent = t;
+  groups.forEach(g => { const x = (r.res || []).find(y => String(y.n) === String(g.n)); g.b.disabled = false; g.b.textContent = x ? (x.ok ? '✓ Terpasang di FM' : '⚠️ Belum terpasang') : '▶ Pasang ke FM'; });
+  mtFmNow();
+  const res = r.res || [], ok = res.filter(x => x.ok).length;
+  await ask({ icon: r.ok && ok === groups.length ? '✅' : '⚠️', title: r.ok ? `${ok} dari ${groups.length} kelompok terpasang di FM` : 'Kelompok belum diganti', ok: 'Tutup', cancel: null,
+    body: (r.error ? '<p class="bad">' + esc(r.error) + '</p>' : '') + (r.removed ? '<p class="muted">' + r.removed + ' kelompok lama dicadangkan & dihapus.</p>' : '')
+      + '<div class="mt-askl">' + res.map(x => '<div>' + (x.ok ? '✓' : '⚠️') + ' <b>Kelompok ' + x.n + '</b> ' + esc(x.txt) + '</div>').join('') + '</div>' });
+}
 async function mtFmNow() {
   const el = $('#mt_fm'); if (!el) return;
   try {
@@ -992,7 +1012,11 @@ async function mtFmNow() {
     if (!r.ok) { el.innerHTML = `<p class="muted" style="font-size:12px">Kelompok di FM tidak terbaca: ${esc(r.error || '')}</p>`; return; }
     const g = r.gruplar.length ? r.gruplar.map((x, i) => `<div><b>Kelompok ${i + 1}</b>: ${x.pemain.map(p => esc(p.name)).join(', ') || '<i class="muted">kosong</i>'}</div>`).join('') : '<span class="muted">Belum ada kelompok mentor di FM.</span>';
     el.innerHTML = `<div class="card"><h3>📋 Kelompok mentor di FM sekarang</h3>${!r.izin ? '<p class="bad" style="margin-top:0">⚠️ FM tidak mengizinkan Anda mengatur mentoring. Di FM: <b>Staf → Tanggung Jawab → Latihan → Mentoring</b> → set ke Anda (Manajer).</p>' : ''}<div style="line-height:1.8">${g}</div>
-      ${r.batal ? `<button class="btn sm" id="mtUndo" style="margin-top:10px">↩️ Batalkan kelompok terakhir (${esc(r.batal.names.join(', '))})</button>` : ''}</div>`;
+      <div class="row-flex" style="margin-top:10px">${r.cadangan ? '<button class="btn sm" id="mtRestore">↩️ Pulihkan kelompok lama</button>' : ''}${r.batal ? `<button class="btn sm" id="mtUndo">↩️ Batalkan kelompok terakhir (${esc(r.batal.names.join(', '))})</button>` : ''}</div></div>`;
+    const rs = $('#mtRestore'); if (rs) rs.onclick = async () => {
+      if (!(await ask({ icon: '↩️', title: 'Pulihkan kelompok lama?', body: 'Kelompok di FM sekarang dihapus, lalu kelompok sebelum "Pasang semua" dibuat lagi.', ok: 'Ya, pulihkan' }))) return;
+      rs.disabled = true; rs.textContent = 'Memulihkan…'; try { const x = await post('/api/mentor/pulihkan', {}); toast(x.ok ? '↩️ ' + x.made + ' kelompok lama dipulihkan' : 'Gagal: ' + x.error, x.ok ? 'ok' : undefined); } catch (e) { toast('Gagal: ' + e.message); } mtFmNow();
+    };
     const u = $('#mtUndo'); if (u) u.onclick = async () => {
       if (!(await ask({ icon: '↩️', title: 'Hapus kelompok ini dari FM?', body: esc(r.batal.names.join(', ')), ok: 'Ya, hapus' }))) return;
       u.disabled = true; try { const x = await post('/api/mentor/batal', {}); toast(x.ok ? '↩️ Kelompok dihapus dari FM' : 'Gagal: ' + x.error, x.ok ? 'ok' : undefined); } catch (e) { toast('Gagal: ' + e.message); } mtFmNow();
@@ -1033,7 +1057,7 @@ function mentorBody(d) {
   const tbl = `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Pemain</th><th class="num">Usia</th><th>Kepribadian</th><th>Pengaruh</th><th class="num">Tekad</th><th class="num">Prof</th><th class="num">Ambisi</th><th class="num">Kontrov.</th><th class="num">Pimpin</th>${s.hasMinutes ? '<th class="num">Main</th><th class="num">Menit</th>' : ''}</tr></thead><tbody>${rows.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.name)}</b> <small class="muted">${esc(r.pos || '')}</small></td><td class="num">${r.age}</td><td>${mtQ(r.q)} ${persBadge(r.pers, r.persTone)}</td><td>${mtInf(r.inf)}</td><td class="num">${r.det ?? '—'}</td><td class="num">${r.pro ?? '—'}</td><td class="num">${r.amb ?? '—'}</td><td class="num">${r.con ?? '—'}</td><td class="num">${r.lead ?? '—'}</td>${s.hasMinutes ? `<td class="num">${r.apps ?? '—'}</td><td class="num">${r.min ?? '—'}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
   const mk = d.market.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Pemain</th><th class="num">Usia</th><th>Klub</th><th>Kepribadian</th><th class="num">Pimpin</th><th class="num">CA</th><th class="num">Nilai</th><th class="num">Gaji</th></tr></thead><tbody>${d.market.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.name)}</b> <small class="muted">${esc(r.pos || '')}</small></td><td class="num">${r.age}</td><td>${esc(r.club)}</td><td>${mtQ(r.q)} ${persBadge(r.pers, r.persTone)}</td><td class="num">${r.lead}</td><td class="num">${r.ca}</td><td class="num">${money(r.value)}</td><td class="num">${wage(r.wage)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Tidak ada mentor di pasar yang cocok dengan anggaran ini.</p>';
   return `<div class="grid g4 mt-kpi"><div class="card"><small>Calon mentor</small><b>${s.mentors}</b></div><div class="card"><small>Pemain muda tim utama</small><b>${s.mentees}</b></div><div class="card"><small>Kelompok disarankan</small><b>${d.groups.length}</b></div><div class="card ${s.toxic ? 'bad' : ''}"><small>Pengaruh buruk</small><b>${s.toxic}</b></div></div>
-  <h2 class="mt-h">Kelompok mentor yang disarankan</h2>${grp}<div id="mt_fm" style="margin-top:14px"></div>
+  <div class="mt-h" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h2 class="mt-h" style="margin:0">Kelompok mentor yang disarankan</h2>${d.groups.length > 1 ? `<button class="btn primary sm" id="mtAll">▶ Pasang semua ke FM (${d.groups.length} kelompok)</button>` : ''}</div>${grp}<div id="mt_fm" style="margin-top:14px"></div>
   ${tox}<div class="grid g2">${pro}${spare}</div>${fine}
   <div class="grid g2 mt-mid"><div class="card"><h3>Peta skuad</h3>${mtMap(d.rows, o)}</div><div class="card"><h3>Cara membaca</h3><ul class="mt-help">
     <li><b>Kepribadian (1–20)</b> — gabungan Tekad, Profesionalisme, Ambisi, Tekanan, Temperamen & Sportivitas, dikurangi Kontroversi tinggi.</li>
@@ -1609,7 +1633,7 @@ async function openPlayer(id) {
         </div>
       </div>${status()}`;
     }
-    if (tab === 'cheat') return `<div class="grid g2"><div class="card"><h3>🚀 Push CA → PA <small>CA ${p.ca} → PA ${p.pa}</small></h3><div class="stage-row">${PSTAGE_BTNS.map(([k, n, pct], i) => `<button class="stage s${i}" data-pstage="${k}"><b>${n}</b><small>${pct}</small></button>`).join('')}</div><small class="muted">Halus 10% ±30 hari · Ringan 25% ±60 hari · Maks 50% ±120 hari game. <b>Musiman</b> = tambahan ±10 CA per musim di atas perkembangan alami, diperbarui otomatis tiap ±300 hari (melambat dekat PA). Bertahap, tidak instan.</small></div><div class="card"><h3>Aksi Cepat</h3><div class="row-flex"><button class="btn" data-pq="pa">PA → 200</button><button class="btn" data-pq="hidden">Tersembunyi terbaik</button><button class="btn" data-pq="pers">Kepribadian teladan</button><button class="btn" data-pq="perpanjang">Kontrak +5 th</button><button class="btn" data-pq="gaji">Gaji −50%</button><button class="btn" data-pc="cedera">Pulihkan cedera</button><button class="btn" data-pc="ban">Hapus larangan</button><button class="btn" data-pc="bahagia">Bikin bahagia</button><button class="btn" data-pcit="1" title="Kewarganegaraan kedua negara liga klub Anda (Inggris untuk Premier League) — tidak perlu izin kerja & tidak dihitung non-UE">🛂 Lolos izin kerja & non-UE</button><button class="btn" data-pc="klausul">Hapus klausul rilis</button><button class="btn" data-pc="trait" title="Buang trait buruk dan pasang trait yang cocok dengan posisi & kakinya">🎯 Push trait</button><button class="btn sm" data-plat="1" title="Pasang latihan individu tercepat ke PA: peran latihan, fokus tambahan, intensitas (lewat Teknik Oda)">🏋️ Push latihan</button><button class="btn" data-preg="8,19,0">Daftarkan ke semua kompetisi</button><button class="btn" data-plove="1">❤️ Suka pada saya</button><button class="btn" data-prel="1">🤝 Klausul rilis ${money(relFeeGet())}</button></div><p class="muted" style="font-size:12.5px;margin:12px 0 0">Tip: di tab Ringkasan, klik angka atribut mana pun untuk mengubahnya langsung.</p></div></div>`;
+    if (tab === 'cheat') return `<div class="grid g2"><div class="card"><h3>🚀 Push CA → PA <small>CA ${p.ca} → PA ${p.pa}</small></h3><div class="stage-row">${PSTAGE_BTNS.map(([k, n, pct], i) => `<button class="stage s${i}" data-pstage="${k}"><b>${n}</b><small>${pct}</small></button>`).join('')}</div><small class="muted">Halus 10% ±30 hari · Ringan 25% ±60 hari · Sedang 50% ±120 hari · Maks 75% ±180 hari game. <b>Musiman</b> = tambahan ±10 CA per musim di atas perkembangan alami, diperbarui otomatis tiap ±300 hari (melambat dekat PA). Bertahap, tidak instan.</small></div><div class="card"><h3>Aksi Cepat</h3><div class="row-flex"><button class="btn" data-pq="pa">PA → 200</button><button class="btn" data-pq="hidden">Tersembunyi terbaik</button><button class="btn" data-pq="pers">Kepribadian teladan</button><button class="btn" data-pq="perpanjang">Kontrak +5 th</button><button class="btn" data-pq="gaji">Gaji −50%</button><button class="btn" data-pc="cedera">Pulihkan cedera</button><button class="btn" data-pc="ban">Hapus larangan</button><button class="btn" data-pc="bahagia">Bikin bahagia</button><button class="btn" data-pcit="1" title="Kewarganegaraan kedua negara liga klub Anda (Inggris untuk Premier League) — tidak perlu izin kerja & tidak dihitung non-UE">🛂 Lolos izin kerja & non-UE</button><button class="btn" data-pc="klausul">Hapus klausul rilis</button><button class="btn" data-pc="trait" title="Buang trait buruk dan pasang trait yang cocok dengan posisi & kakinya">🎯 Push trait</button><button class="btn sm" data-plat="1" title="Pasang latihan individu tercepat ke PA: peran latihan, fokus tambahan, intensitas (lewat Teknik Oda)">🏋️ Push latihan</button><button class="btn" data-preg="8,19,0">Daftarkan ke semua kompetisi</button><button class="btn" data-plove="1">❤️ Suka pada saya</button><button class="btn" data-prel="1">🤝 Klausul rilis ${money(relFeeGet())}</button></div><p class="muted" style="font-size:12.5px;margin:12px 0 0">Tip: di tab Ringkasan, klik angka atribut mana pun untuk mengubahnya langsung.</p></div></div>`;
     if (tab === 'analisis') { const proj = (p.paProj || paProject(p.raw, p.ca, p.pa, isGK)); const pv = paView && proj; return `<div class="grid g2"><div class="card">${paBar(proj)}<h3>Grafik Atribut${pv ? paLg() : ''}</h3>${pv ? fmRadar(proj, isGK, p.raw) : fmRadar(p.raw, isGK)}</div>
       <div class="card"><h3>Standar ${esc(p.assess?.posName || '')}</h3><p style="margin:0 0 10px">Level saat ini: <b>${esc(p.assess?.tier || '—')}</b></p>
       ${p.assess && p.assess.gaps.length ? `<p class="muted" style="margin:0 0 8px">Agar kelas dunia, atribut kunci ini perlu mencapai 16:</p>${p.assess.gaps.map(g => `<div class="fm-attr"><span>${esc(g.label)}</span><b class="${aCls(g.v)}">${g.v} → ${g.need}</b></div>`).join('')}` : '<div class="advice">Semua atribut kunci sudah di level kelas dunia.</div>'}
@@ -1766,28 +1790,11 @@ $('#scrim').onclick = () => hideDrawer();
 let LISTS = null;
 // Terapkan fokus latihan ke FM. Bila plugin belum punya "contoh" event ganti-fokus di sesi FM ini, pengguna diminta
 // mengganti fokus satu pemain di FM; Asisten menunggu sampai contoh itu tertangkap lalu melanjutkan otomatis.
-async function applyProgramFM(starts) {
-  let r = await post('/api/latihan/terapkan-program', { starts });
-  if (r.ok || !r.needTemplate) return r;
-  const ov = document.createElement('div'); ov.className = 'modal-bg'; ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999';
-  ov.innerHTML = '<div class="card" style="max-width:540px;padding:22px 24px"><h3 style="margin-top:0">📅 Satu langkah di FM dulu</h3><p style="line-height:1.6">Setiap kali FM dibuka, Asisten perlu melihat <b>satu kali</b> cara FM memilih program latihan mingguan.</p><ol style="line-height:1.8;margin:0 0 12px 18px"><li>Di FM buka <b>Latihan → Jadwal</b> milik <b>Tim Utama</b> (bukan U21/U18).</li><li>Pilih program untuk <b>minggu mana saja</b> (boleh program yang sama), lalu <b>Konfirmasi</b>.</li><li>Kembali ke sini — Asisten lanjut sendiri.</li></ol><p class="muted" id="apWait" style="margin:0 0 14px">⏳ Menunggu FM…</p><button class="btn" id="apCancel">Batal</button></div>';
-  document.body.appendChild(ov); let stop = false; ov.querySelector('#apCancel').onclick = () => { stop = true; };
-  const t0 = Date.now();
-  try {
-    while (!stop && Date.now() - t0 < 300000) {
-      await new Promise(z => setTimeout(z, 2500)); if (stop) break;
-      let c; try { c = await api('/api/latihan/program-cetakan'); } catch { continue; }
-      if (!c.ok) { ov.querySelector('#apWait').textContent = '⚠️ ' + c.error; continue; }
-      if (c.punya && !c.match) { ov.querySelector('#apWait').textContent = '⚠️ Yang tertangkap jadwal tim lain (U21/U18). Ulangi di jadwal TIM UTAMA.'; continue; }
-      if (c.match) { ov.querySelector('#apWait').textContent = '✓ Tertangkap dari tim utama! Memasang program…'; return await post('/api/latihan/terapkan-program', { starts }); }
-    }
-    return { ok: false, error: stop ? 'Dibatalkan' : 'Waktu habis (5 menit) — coba lagi setelah memilih program satu minggu di FM.' };
-  } finally { ov.remove(); }
-}
+async function applyProgramFM(starts) { return post('/api/latihan/terapkan-program', { starts }); }
 const PR_CAT = { 0: 'pre', 1: 'tak', 2: 'lag', 3: 'mix', 4: 'dev' };
 const PR_FX = [['Pemahaman Taktik', 'Taktik'], ['Risiko Cedera', 'Cedera'], ['Kelelahan', 'Lelah'], ['Ketajaman', 'Tajam'], ['Kebahagiaan', 'Senang']];
 // ---------- Jadwal sesi harian → FM lewat Teknik Oda (minggu ini / N minggu / setengah musim / semusim) ----------
-const ODA_WHY = { 'mac-gunu': 'hari laga', 'fm-degismis': 'jadwal FM berubah', 'gecti': 'hari sudah lewat', 'kilitli': 'dikunci FM', 'hafta-bulunamadi': 'minggu tidak ada' };
+const ODA_WHY = { 'mac-gunu': 'hari laga', 'mac-ertesi': 'sehari setelah laga, dikunci FM untuk pemulihan', 'fm-degismis': 'jadwal FM berubah', 'gecti': 'hari sudah lewat', 'kilitli': 'dikunci FM', 'hafta-bulunamadi': 'minggu tidak ada' };
 function odaLatihanHTML() {
   return '<div class="card" id="odaLat"><h3 style="margin:0 0 4px">📆 Terapkan jadwal harian ke FM <small>lewat Teknik Oda, seperti di Oda</small></h3>'
     + '<p class="muted" style="margin:0 0 10px;font-size:12.5px">Sesi harian rekomendasi Asisten (metode di halaman ini) dipasang ke jadwal FM per slot. Oda menolak sendiri hari laga, minggu yang dikunci FM, dan slot yang berubah sejak dibaca. Bisa dibatalkan.</p>'
@@ -1802,11 +1809,12 @@ function bindOdaLatihan(page) {
   box.querySelectorAll('#olRange [data-r]').forEach(b => b.onclick = () => { range = b.dataset.r; box.querySelectorAll('#olRange .chip').forEach(x => x.classList.toggle('on', x === b)); box.querySelector('#olN').style.display = range === 'n' ? '' : 'none'; });
   const out = box.querySelector('#olOut');
   const show = d => {
-    if (!d.ok) { out.innerHTML = '<span class="badge bad">Gagal</span> ' + esc(d.error || ''); return; }
+    if (!d.ok) { out.innerHTML = '<span class="badge bad">Gagal</span> ' + esc(d.error || '') + (d.changes ? '<div class="muted" style="margin-top:4px">' + d.changes + ' sesi menunggu diterapkan di ' + d.readable + ' minggu. Tidak ada yang dikirim ke FM.</div>' : ''); return; }
     const weeks = d.rows.filter(x => x.summary || x.status);
     const det = d.rows.filter(x => x.date);
     out.innerHTML = '<div><b>' + d.readable + '</b> dari ' + d.weeks + ' minggu terbaca di FM · <b>' + d.changes + '</b> sesi ' + (d.dry ? 'akan diubah' : 'dikirim') + (d.applied != null ? ' · <b>' + d.applied + '</b> diterapkan' + (d.failed && d.failed.length ? ', ' + d.failed.length + ' ditolak FM' : '') : '') + '</div>'
       + '<div style="margin:6px 0">' + weeks.map(w => '<span class="badge ' + (w.status === 'dikunci FM' ? 'warn' : /diubah/.test(w.status) ? 'ok' : '') + '" style="margin:2px" title="' + esc(w.program || '') + '">' + esc(w.week) + ': ' + esc(w.status) + '</span>').join('') + '</div>'
+      + (d.note ? '<div class="muted">' + esc(d.note) + '</div>' : '')
       + (d.stop ? '<div class="bad">⚠️ Terhenti: ' + esc(d.stop) + '. Yang sudah masuk tetap bisa dibatalkan.</div>' : '')
       + (d.failed && d.failed.length ? '<div class="muted">Ditolak: ' + d.failed.map(f => esc(f.gun + ' slot ' + (f.sira + 1) + ' (' + (ODA_WHY[f.neden] || f.neden || '?') + ')')).join(', ') + '</div>' : '')
       + (det.length ? '<details' + (d.dry ? ' open' : '') + '><summary class="muted">Rincian sesi (' + det.length + ')</summary><div style="max-height:260px;overflow:auto">' + det.slice(0, 300).map(x => '<div>' + esc(x.date) + ' · sesi ' + (x.slot + 1) + ': ' + esc(x.from) + ' → <b>' + esc(x.to) + '</b></div>').join('') + '</div></details>' : '');
@@ -1841,7 +1849,8 @@ function programHTML(pr) {
     + '<p class="muted" style="margin:4px 0 0;font-size:12.5px">Dipilih dari jumlah laga, fase pramusim, pemahaman taktik (TE) dan cedera. ' + (pr.source === 'oda' ? 'Kalender & katalog program dibaca dari FM lewat plugin Teknik Oda.' : '⚠️ Kalender FM belum terbaca — buka Teknik Oda → Latihan sekali agar bisa dipasang ke FM.') + '</p></div>'
     + '<div class="row-flex">' + (te ? '<span class="badge ' + (Math.min(te.ip, te.oop) < 50 ? 'bad' : 'ok') + '" title="Pemahaman taktik (Teknik Oda) per ' + esc(te.tarih) + '">TE ' + te.genel + ' · dengan bola ' + te.ip + ' · tanpa bola ' + te.oop + '</span>' : '') + (pr.inj ? '<span class="badge warn">' + pr.inj + ' cedera</span>' : '')
     + '</div></div>'
-    + '<div class="pr-warn">⚠️ <b>Eksperimental.</b> Percobaan pertama membuat FM crash di layar jadwal. <b>Simpan game di FM dulu</b>, pasang <b>satu minggu</b>, lalu buka Latihan → Jadwal di FM untuk mengecek.</div>'
+    + '<div class="pr-warn" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Dipasang lewat Teknik Oda, jalur yang sama dengan Toby. Simpan game dulu; setiap pemasangan bisa dikembalikan.</span>'
+    + (todo && pr.source === 'oda' ? '<button class="btn sm primary" id="prAll">Pasang ' + todo + ' minggu</button>' : '') + '<button class="btn sm" id="prUndo">↩️ Kembalikan terakhir</button></div>'
     + '<div class="pr-grid">' + pr.weeks.map(card).join('') + '</div></div>';
 }
 function bindProgram(page, reload) {
@@ -1849,15 +1858,22 @@ function bindProgram(page, reload) {
     if (btn) { btn.disabled = true; btn.textContent = 'Memasang…'; }
     try {
       const r = await applyProgramFM(starts);
-      if (!r.ok) toast('Gagal: ' + r.error + (r.failDetail && r.failDetail[0] ? ' · ' + r.failDetail[0].slice(0, 140) : ''));
-      else toast(r.applied ? '✓ Program ' + r.applied + ' minggu dipasang di FM' + (r.failed ? ' · ' + r.failed + ' gagal' : '') + '. Cek di FM: Latihan → Jadwal.' : (r.msg || 'Tidak ada perubahan'), 'ok');
+      const fl = r.failed && r.failed.length ? r.failed : null;
+      const sk = r.skip && r.skip.length ? r.skip : null;
+      if (!r.ok) toast('Gagal: ' + r.error, 'err');
+      else if (fl || sk) await ask({ icon: r.applied ? '📅' : '⚠️', title: r.applied ? r.applied + ' minggu dipasang di FM' : 'Tidak ada minggu yang dipasang', ok: 'Tutup', cancel: null,
+        body: '<div style="text-align:left;font-size:13px;line-height:1.6">' + (r.weeks || []).map(w => '<div>✓ <b>' + esc(w.week) + '</b>: ' + esc(w.name) + '</div>').join('') + [...(sk || []), ...(fl || [])].map(w => '<div>⚠️ <b>' + esc(w.week) + '</b>: ' + esc(w.why) + '</div>').join('') + '</div>' });
+      else toast(r.applied ? '✓ Program ' + r.applied + ' minggu dipasang di FM' : (r.msg || 'Tidak ada perubahan'), r.applied ? 'ok' : 'info');
     } catch (e) { toast('Gagal: ' + e.message); }
     reload();
   };
-  page.querySelectorAll('[data-prone]').forEach(b => b.onclick = async () => {
-    if (!await ask({ icon: '⚠️', tone: 'warn', title: 'Pasang program minggu ini ke FM?', ok: 'Sudah disimpan, pasang', body: '<p>Fitur ini <b>eksperimental</b>: percobaan pertama membuat FM crash. <b>Simpan game di FM dulu</b> supaya progres aman.</p><p>Setelah dipasang, buka <b>Latihan → Jadwal</b> di FM untuk mengecek.</p>' })) return;
-    go([b.dataset.prone], b);
-  });
+  const okAsk = n => ask({ icon: '📅', title: 'Pasang program ' + n + ' ke FM?', ok: 'Pasang', body: '<p>Program dipasang lewat Teknik Oda. Simpan game di FM dulu. Bisa dikembalikan dengan <b>↩️ Kembalikan terakhir</b>.</p>' });
+  page.querySelectorAll('[data-prone]').forEach(b => b.onclick = async () => { if (await okAsk('minggu ini')) go([b.dataset.prone], b); });
+  const all = page.querySelector('#prAll'); if (all) all.onclick = async () => { if (await okAsk('semua minggu yang berbeda')) go([], all); };
+  const un = page.querySelector('#prUndo'); if (un) un.onclick = async () => {
+    if (!await ask({ icon: '↩️', title: 'Kembalikan program yang terakhir dipasang?', ok: 'Kembalikan' })) return;
+    un.disabled = true; try { const r = await post('/api/latihan/terapkan-program', { undo: true }); toast(r.ok ? '✓ ' + r.applied + ' minggu dikembalikan' : 'Gagal: ' + r.error, r.ok ? 'ok' : 'err'); } catch (e) { toast('Gagal: ' + e.message, 'err'); } reload();
+  };
 }
 async function applyFocusFM(payload) {
   let r = await post('/api/latihan/terapkan-individu', payload);
@@ -2043,8 +2059,8 @@ async function runCheat(action, scope, params, confirmTxt) {
   } catch (e) { toast('Gagal: ' + e.message); return null; }
 }
 window.runCheat = runCheat;
-// Push CA→PA pemain dibatasi maksimal 50% jarak CA→PA per klik (permintaan pengguna 4 Des)
-const PSTAGE_BTNS = [['halus', 'Halus', '10% · ±30 hari'], ['ringan', 'Ringan', '25% · ±60 hari'], ['sedang', 'Maks', '50% · ±120 hari'], ['musiman', '📅 Musiman', '+10 CA/musim · otomatis']];
+// Push CA→PA pemain: maksimal 75% jarak CA→PA per klik (50% sejak 4 Des, opsi 75% ditambah 10 Des atas permintaan pengguna)
+const PSTAGE_BTNS = [['halus', 'Halus', '10% · ±30 hari'], ['ringan', 'Ringan', '25% · ±60 hari'], ['sedang', 'Sedang', '50% · ±120 hari'], ['cepat', 'Maks', '75% · ±180 hari'], ['musiman', '📅 Musiman', '+10 CA/musim · otomatis']];
 const STAGE_BTNS = [['halus', 'Halus', '10%'], ['ringan', 'Ringan', '25%'], ['sedang', 'Sedang', '50%'], ['cepat', 'Cepat', '75%'], ['instan', 'Instan', '100%']];
 
 // Daftar push CA bertahap yang sedang berjalan (+ batal)
@@ -2075,9 +2091,9 @@ async function pCheat(page) {
       <div class="field"><label>Usia maks</label><input id="scMax" type="number" placeholder="mis. 21"></div>
     </div></div>
   <div id="actP"><h3 class="sec-h">2 · Aksi Pemain</h3><div class="grid g2">
-    <div class="card"><h3>🚀 Push CA → PA <small>pilih kecepatan</small></h3><p class="muted" style="margin:0 0 12px;font-size:13px">Menaikkan kemampuan saat ini mendekati potensi. Persentase = target kenaikan dari jarak CA→PA (maksimal 50%). Tidak instan: CA naik sedikit demi sedikit tiap hari game. Klik ulang hanya menaikkan target, tidak pernah melewati 50%.</p>
+    <div class="card"><h3>🚀 Push CA → PA <small>pilih kecepatan</small></h3><p class="muted" style="margin:0 0 12px;font-size:13px">Menaikkan kemampuan saat ini mendekati potensi. Persentase = target kenaikan dari jarak CA→PA (maksimal 75%). Tidak instan: CA naik sedikit demi sedikit tiap hari game. Klik ulang hanya menaikkan target, tidak pernah melewati 75%.</p>
       <div class="stage-row">${PSTAGE_BTNS.map(([k, n, pct], i) => `<button class="stage s${i}" data-stage="${k}"><b>${n}</b><small>${pct}</small></button>`).join('')}</div>
-      <small class="muted"><b>Halus</b> = naik 10% jarak CA→PA dalam ±30 hari game · <b>Ringan</b> = 25% dalam ±60 hari · <b>Maks</b> = 50% dalam ±120 hari (±4 bulan) · <b>📅 Musiman</b> = tambahan ±10 CA per musim di atas perkembangan alami FM (alami 10–20 → jadi ±20–30), rencana baru dibuat otomatis tiap ±300 hari sampai mendekati PA; makin dekat PA makin kecil. Kenaikan dibagi rata per hari, tidak instan. Atribut berkembang lewat latihan FM.</small><div id="pushList" style="margin-top:12px"></div></div>
+      <small class="muted"><b>Halus</b> = naik 10% jarak CA→PA dalam ±30 hari game · <b>Ringan</b> = 25% dalam ±60 hari · <b>Sedang</b> = 50% dalam ±120 hari (±4 bulan) · <b>Maks</b> = 75% dalam ±180 hari (±6 bulan) · <b>📅 Musiman</b> = tambahan ±10 CA per musim di atas perkembangan alami FM (alami 10–20 → jadi ±20–30), rencana baru dibuat otomatis tiap ±300 hari sampai mendekati PA; makin dekat PA makin kecil. Kenaikan dibagi rata per hari, tidak instan. Atribut berkembang lewat latihan FM.</small><div id="pushList" style="margin-top:12px"></div></div>
     <div class="card"><h3>💎 Potensi (PA)</h3><p class="muted" style="margin:0 0 12px;font-size:13px">Tetapkan potensi maksimal. 200 = batas tertinggi FM.</p>
       <div class="row-flex"><input id="paVal" type="number" value="200" min="1" max="200" class="inp" style="width:90px"><button class="btn primary" id="paBtn">Terapkan PA</button></div>
       <h3 style="margin-top:18px">🧠 Mental & Tersembunyi</h3><div class="row-flex"><button class="btn" id="hidBtn">Atribut tersembunyi terbaik</button><button class="btn" id="persBtn">Kepribadian teladan</button></div>
@@ -2405,20 +2421,25 @@ window.openInFM = openInFM;
 // Notifikasi update aplikasi (seperti FM Live Editor): muncul sekali per versi baru, bisa ditunda
 async function cekUpdate(manual) {
   let u; try { u = await api('/api/app-update' + (manual ? '?force=1' : '')); } catch { if (manual) toast('Tidak bisa memeriksa update (offline?)', 'info'); return; }
-  // baru saja diperbarui otomatis → beri tahu sekali
-  if (u.done && u.done.to === u.current && localStorage.getItem('asisten.updDone') !== u.done.to) {
-    localStorage.setItem('asisten.updDone', u.done.to);
-    toast(`✓ Asisten diperbarui otomatis ke v${u.done.to}`, 'ok');
-    if (window.showChangelog) setTimeout(() => window.showChangelog(), 1200);
-  }
   if (u.error) { if (manual) toast('Tidak bisa memeriksa update: ' + u.error, 'info'); return; }
   if (!u.newer) { if (manual) toast('Asisten sudah versi terbaru (' + u.current + ')', 'ok'); return; }
-  // Salinan terpasang: update diunduh & dipasang sendiri tanpa ditanya — cukup pemberitahuan
+  // Salinan terpasang (seperti Teknik Oda): "harus diperbarui" → OK → unduh & pasang senyap di latar. Asisten tertutup
+  // sebentar, installer menampilkan "Update selesai" yang hilang sendiri, lalu Asisten terbuka lagi.
   if (u.auto) {
-    if (u.auto.state === 'error') { if (manual) toast('Update otomatis gagal: ' + u.auto.error + ' — dicoba lagi nanti', 'info'); return; }
-    const k = 'asisten.updNote.' + u.latest;
-    if (manual || sessionStorage.getItem(k) !== '1') { sessionStorage.setItem(k, '1'); toast(`⬆️ Pembaruan v${u.latest} tersedia — Asisten mengunduh & memasangnya otomatis, lalu terbuka lagi sendiri.`, 'info'); }
-    clearTimeout(cekUpdate.t); cekUpdate.t = setTimeout(() => cekUpdate(false), 20000); // pantau sampai terpasang
+    if (u.auto.state === 'downloading' || u.auto.state === 'installing' || cekUpdate.asking) return;
+    if (u.auto.state === 'error' && manual) toast('Update gagal: ' + u.auto.error, 'err');
+    cekUpdate.asking = true;
+    const go = await ask({ icon: '⬆️', title: 'Asisten harus diperbarui', ok: 'OK', cancel: null,
+      body: `<div style="text-align:center"><b style="font-size:16px;color:var(--accent,#2bd47d)">Versi ${esc(u.latest)}</b><div class="muted" style="margin:4px 0 10px">Versi Anda sekarang ${esc(u.current)}</div>Klik <b>OK</b>: pembaruan diunduh dan dipasang di latar. Asisten akan tertutup sebentar, lalu terbuka lagi sendiri. Data Anda tidak disentuh.</div>` });
+    cekUpdate.asking = false;
+    if (!go) return; // Esc / klik di luar: ditanyakan lagi saat Asisten dibuka berikutnya
+    try { await post('/api/app-update', { install: 1 }); } catch (e) { return toast('Update gagal dimulai: ' + e.message, 'err'); }
+    const watch = async () => { // hanya untuk melaporkan kegagalan; bila berhasil, installer menutup Asisten
+      let s; try { s = (await api('/api/app-update')).auto; } catch { return; }
+      if (s && s.state === 'error') return toast('Update gagal: ' + s.error + ' — coba lagi nanti.', 'err');
+      if (s && (s.state === 'downloading' || s.state === 'installing')) setTimeout(watch, 3000);
+    };
+    setTimeout(watch, 3000);
     return;
   }
   if (!manual && localStorage.getItem('asisten.updSkip') === u.latest) return;

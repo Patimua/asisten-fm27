@@ -392,6 +392,19 @@ static class Silent
         catch (Exception e) { err = e.Message; L("GAGAL: " + e); }
         // Nyalakan lagi: pengawas (bila dipasang di Startup), lalu jendela Asisten bila tadi terbuka, atau server saja
         try { var wl = Path.Combine(Shell.Startup, "Pengawas Teknik Oda (Asisten FM27).lnk"); if (File.Exists(wl)) Process.Start("wscript.exe", "\"" + Path.Combine(dir, Info.Watcher) + "\""); } catch { }
+        // Pemberitahuan kecil "Update selesai" (balon pojok kanan bawah, hilang sendiri ±4 dtk), baru Asisten dibuka lagi
+        try
+        {
+            var balon = Path.Combine(dir, "native", "balon.exe");
+            if (File.Exists(balon))
+            {
+                string judul = err == null ? "Update selesai" : "Update gagal";
+                string teks = err == null ? "Asisten FM27 v" + Info.Version + " sudah terpasang. Asisten dibuka kembali…" : "Asisten dibuka lagi. Rincian: data\\update.log";
+                var b = Process.Start(new ProcessStartInfo(balon) { Arguments = "\"" + judul + "\" \"" + teks + "\" 4", UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(balon) });
+                if (b != null) b.WaitForExit(9000);
+            }
+        }
+        catch { }
         try
         {
             var appExe = Path.Combine(dir, "native", "app", "Asisten FM27.exe");

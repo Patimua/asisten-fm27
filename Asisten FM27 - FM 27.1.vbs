@@ -33,7 +33,7 @@ End If
 ' Hentikan server versi lama (jika ada) supaya kode terbaru yang berjalan
 On Error Resume Next
 Set x = CreateObject("MSXML2.XMLHTTP")
-x.Open "POST", url & "/api/shutdown", False
+x.Open "POST", "http://127.0.0.1:2728/api/shutdown", False ' 127.0.0.1: "localhost" mencoba IPv6 dulu (+2 dtk)
 x.Send
 On Error GoTo 0
 WScript.Sleep 500

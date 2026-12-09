@@ -72,7 +72,9 @@ static class App
         {
             try
             {
-                var rq = (HttpWebRequest)WebRequest.Create(Url + "/api/versi"); rq.Timeout = 1500;
+                // 127.0.0.1, bukan "localhost": .NET mencoba IPv6 (::1) dulu, sedangkan server hanya mendengar di 127.0.0.1 →
+                // setiap percobaan habis waktu dan jendela menunggu penuh 45 dtk sebelum halaman dibuka.
+                var rq = (HttpWebRequest)WebRequest.Create(Url.Replace("//localhost", "//127.0.0.1") + "/api/versi"); rq.Timeout = 1500; rq.Proxy = null;
                 using (var rs = (HttpWebResponse)rq.GetResponse()) if ((int)rs.StatusCode < 500) return true;
             }
             catch { }

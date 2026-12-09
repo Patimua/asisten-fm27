@@ -291,7 +291,7 @@ function startCapa(only) {
   for (const nm of (only ? [only] : ['capa', 'kolom'])) { // capa = badge di profil; kolom = angka CA/PA di tabel pemain FM
     const exe = path.join(__dirname, 'native', nm + '.exe'); if (!fs.existsSync(exe)) continue;
     try { require('child_process').execFileSync('taskkill', ['/F', '/IM', nm + '.exe'], { stdio: 'ignore', windowsHide: true }); } catch { }
-    setTimeout(() => { try { require('child_process').spawn(exe, ['http://localhost:' + PORT].concat(fs.existsSync(path.join(DATA_DIR, 'capa-debug')) ? ['debug'] : []), { detached: true, stdio: 'ignore' }).unref(); } catch (e) { logLine('WARN', nm + ': ' + e.message); } }, 800);
+    setTimeout(() => { try { require('child_process').spawn(exe, ['http://127.0.0.1:' + PORT].concat(fs.existsSync(path.join(DATA_DIR, 'capa-debug')) ? ['debug'] : []), { detached: true, stdio: 'ignore' }).unref(); } catch (e) { logLine('WARN', nm + ': ' + e.message); } }, 800);
   }
 }
 if (PORT === 2728) {
@@ -758,7 +758,7 @@ setInterval(async () => {
   finally { youthBusy = false; }
 }, 30000);
 // Push CA→PA bertahap: CA naik linear selama PUSH_DAYS hari game sampai target (maks 50% jarak). Tidak ada lompatan instan.
-const PUSH_DAYS = 90, PUSH_DAYS_BY = { halus: 30, ringan: 60, sedang: 120 }; let pushBusy = false;
+const PUSH_DAYS = 90, PUSH_DAYS_BY = { halus: 30, ringan: 60, sedang: 120, cepat: 180 }; let pushBusy = false;
 function pushWant(x, gd) { const d = Math.max(0, (Date.parse(gd) - Date.parse(x.from)) / 864e5); return Math.min(x.target, x.start + Math.floor((x.target - x.start) * Math.min(1, d / x.days))); }
 // Push Musiman: pemain terdaftar mendapat rencana +MUSIM_PER CA tersebar MUSIM_DAYS hari game (di atas perkembangan alami FM),
 // lalu diperbarui otomatis saat selesai. Makin dekat ke PA, makin kecil (maks 40% sisa jarak) — melambat seperti pemain asli.
@@ -793,9 +793,10 @@ async function appUpdate(force) {
   APP_UPD = { current: APP.version, latest, newer: !!latest && verCmp(latest, APP.version) > 0, name: j.name || ('Asisten FM27 v' + latest), notes: String(j.body || '').slice(0, 4000), url: j.html_url, asset: setup ? { name: setup.name, size: setup.size, dl: setup.browser_download_url } : null, at: j.published_at };
   APP_UPD_AT = Date.now(); return APP_UPD;
 }
-// Update otomatis (senyap): hanya untuk salinan yang dipasang lewat Setup (folder = InstallLocation di registry).
-// Unduh Setup dari rilis GitHub resmi → cek ukuran → balon "sedang diperbarui" → jalankan "Setup.exe /silent"
-// (installer menghentikan Asisten, menimpa berkas tanpa menyentuh data\, lalu membuka Asisten lagi).
+// Update senyap (seperti Teknik Oda): hanya untuk salinan yang dipasang lewat Setup (folder = InstallLocation di registry).
+// Antarmuka menampilkan "Asisten harus diperbarui" → pengguna klik OK → POST /api/app-update {install:1} → unduh Setup dari
+// rilis GitHub resmi → cek ukuran & header → "Setup.exe /silent" (menutup Asisten, menimpa berkas tanpa menyentuh data\,
+// menampilkan balon "Update selesai" yang hilang sendiri, lalu membuka Asisten lagi).
 const AUTO = { state: 'idle', latest: null, error: null, installed: null };
 function installedHere() {
   if (AUTO.installed !== null) return AUTO.installed;
@@ -805,7 +806,7 @@ function installedHere() {
   } catch { AUTO.installed = false; }
   return AUTO.installed;
 }
-async function autoUpdate() {
+async function installUpdate() {
   if (!installedHere() || AUTO.state === 'downloading' || AUTO.state === 'installing') return;
   const u = await appUpdate(); if (!u.newer || !u.asset || !u.asset.dl) return;
   if (!/^https:\/\/github\.com\/Patimua\/asisten-fm27\/releases\/download\//.test(u.asset.dl)) return logLine('WARN', 'update: tautan unduhan tidak dikenal');
@@ -818,18 +819,24 @@ async function autoUpdate() {
     const dir = path.join(DATA_DIR, 'update'); fs.mkdirSync(dir, { recursive: true });
     for (const f of fs.readdirSync(dir)) try { fs.rmSync(path.join(dir, f), { force: true }); } catch { }
     const exe = path.join(dir, 'Setup Asisten FM27 v' + u.latest + '.exe'); fs.writeFileSync(exe, buf);
-    AUTO.state = 'installing'; logLine('INFO', `update otomatis ${APP.version} → ${u.latest}`);
-    notify('Asisten FM27 sedang diperbarui', `Versi ${u.latest} dipasang otomatis. Asisten terbuka lagi dalam beberapa detik.`);
-    setTimeout(() => { // beri waktu balon & antarmuka menampilkan pemberitahuan
+    AUTO.state = 'installing'; logLine('INFO', `update senyap ${APP.version} → ${u.latest}`);
+    setTimeout(() => { // beri waktu antarmuka menerima status sebelum installer menutup Asisten
       try { require('child_process').spawn(exe, ['/silent'], { detached: true, stdio: 'ignore', windowsHide: true, cwd: dir }).unref(); }
       catch (e) { AUTO.state = 'error'; AUTO.error = e.message; logLine('WARN', 'update: ' + e.message); }
-    }, 6000);
-  } catch (e) { AUTO.state = 'error'; AUTO.error = e.message; logLine('WARN', 'update otomatis: ' + e.message); }
+    }, 1500);
+  } catch (e) { AUTO.state = 'error'; AUTO.error = e.message; logLine('WARN', 'update: ' + e.message); }
 }
 // Catatan dari installer senyap (data\update-done.json) → antarmuka menampilkan "sudah diperbarui" sekali
 function updateDone() { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'update-done.json'), 'utf8')); } catch { return null; } }
-setTimeout(() => autoUpdate().catch(e => logLine('WARN', 'update otomatis: ' + e.message)), 8000);
-setInterval(() => autoUpdate().catch(e => logLine('WARN', 'update otomatis: ' + e.message)), 6 * 3600e3 + 60e3);
+// Cek berkala: ada versi baru → balon "Asisten harus diperbarui" sekali per versi (tombol OK ada di jendela Asisten)
+async function updateNotice() {
+  if (!installedHere()) return; const u = await appUpdate(); if (!u.newer) return;
+  const f = path.join(DATA_DIR, 'update-notif.json'); if (readJSON(f, {}).v === u.latest) return;
+  fs.writeFileSync(f, JSON.stringify({ v: u.latest, at: new Date().toISOString() }));
+  notify('Asisten FM27 harus diperbarui', `Versi ${u.latest} tersedia. Buka Asisten lalu klik OK, pembaruan berjalan sendiri di latar.`);
+}
+setTimeout(() => updateNotice().catch(e => logLine('WARN', 'cek update: ' + e.message)), 20000);
+setInterval(() => updateNotice().catch(e => logLine('WARN', 'cek update: ' + e.message)), 6 * 3600e3 + 60e3);
 function resolveScope(s) {
   const pool = s.kind === 'S' ? DB.staff : DB.players;
   const maxAge = s.maxAge ? Number(s.maxAge) : 999, minAge = s.minAge ? Number(s.minAge) : 0;
@@ -992,7 +999,11 @@ const server = http.createServer(async (req, res) => {
         const avail = weeks.filter(w => fmw[w.start]);
         const { changes, rows } = LO.diffPlan(avail, fmw);
         const out = { ok: true, weeks: weeks.length, readable: avail.length, changes: changes.length, rows };
-        if (b.dry || !changes.length) return send(res, 200, { ...out, dry: true });
+        if (!changes.length) return send(res, 200, { ...out, dry: true, note: 'Tidak ada sesi yang perlu diubah (hari yang sudah lewat & hari laga dilewati).' });
+        // Uji kering satu perubahan dulu: bila FM menolak semua (mis. latihan dipegang Asisten Manajer), beri tahu sebelum apa pun dikirim
+        const block = await LO.check(changes[0]);
+        if (block) return send(res, 200, { ...out, ok: false, dry: true, error: block });
+        if (b.dry) return send(res, 200, { ...out, dry: true });
         const r = await LO.apply(changes, false);
         const old = readJSON(UF, []); fs.writeFileSync(UF, JSON.stringify([...r.undo, ...old].slice(0, 2000)));
         logLine('INFO', 'latihan oda: ' + r.applied + '/' + r.sent + ' sesi diterapkan');
@@ -1031,32 +1042,27 @@ const server = http.createServer(async (req, res) => {
     // Cetakan "pilih program" harus dari jadwal TIM UTAMA (bukan U21/U18): 27 Nov, cetakan dari tim muda membuat FM crash/blank
     if (p === '/api/latihan/program-cetakan') { return send(res, 200, await programCetakan()); }
     if (p === '/api/latihan/terapkan-program' && req.method === 'POST') {
-      // PROGRAM_TERKUNCI (30 Nov): dua kali FM crash beberapa menit setelah replay event ini (27 & 30 Nov). Dikunci sampai penulisan lewat jalur Teknik Oda (antrenman-yaz) selesai.
-      return send(res, 200, { ok: false, error: 'Pasang ke FM dikunci sementara: dua kali membuat FM crash. Pilih program minggu ini langsung di FM (Training → Schedule) sampai Asisten memakai jalur aman Teknik Oda.' });
-      // Pasang program mingguan FM27 (satu program per minggu) lewat Jembatan: memutar ulang event "pilih program" FM sendiri
-      const b = await body(req); const want = new Set((b.starts || []).map(String));
-      const src = LT.findSrc(LOCAL, myClub()); const ofis = src ? readJSON(src.ofis, null) : null;
-      if (!ofis) return send(res, 200, { ok: false, error: 'Data Teknik Oda untuk klub ini belum ada.' });
-      const plan = PR.build({ local: LOCAL, ofis, gameDate: DB.meta && DB.meta.gameDate });
-      if (plan.source !== 'oda') return send(res, 200, { ok: false, error: 'Kalender latihan FM belum terbaca. Buka Teknik Oda → Latihan (Toby) sekali supaya pluginnya membaca jadwal FM, lalu coba lagi.' });
-      // EKSPERIMENTAL: percobaan pertama (27 Nov) membuat FM crash di layar jadwal → sementara hanya SATU minggu per kirim
-      const pick = plan.weeks.filter(w => w.editable && !w.same && (!want.size || want.has(w.start))).slice(0, 1);
-      if (!pick.length) return send(res, 200, { ok: true, applied: 0, msg: 'Minggu ini sudah sesuai rencana.' });
+      // Program mingguan → FM lewat Teknik Oda (antrenman-yaz), jalur aman yang sama dengan Toby. {starts:[minggu]} atau {undo:true}
+      const b = await body(req); const UF = cfile('program-oda-undo.json'), gd = DB.meta && DB.meta.gameDate;
+      if (laga()) return send(res, 200, { ok: false, error: 'Sedang di dalam laga. Coba lagi setelah laga selesai.' });
       if (PR_BUSY) return send(res, 200, { ok: false, error: 'Masih memasang program sebelumnya, tunggu sebentar.' });
-      const last = PR_SENT.get(pick[0].start); if (last && Date.now() - last < 180000) return send(res, 200, { ok: false, error: 'Minggu ini baru saja dikirim. Cek di FM dulu (Latihan → Jadwal) sebelum mengirim lagi.' });
-      if (!plan.teamId) return send(res, 200, { ok: false, error: 'ID tim utama belum terbaca dari Teknik Oda. Buka Teknik Oda → Latihan sekali, lalu coba lagi.' });
-      const ct = await programCetakan(plan.teamId);
-      if (!ct.ok) return send(res, 200, { ok: false, error: ct.error });
-      if (!ct.match) return send(res, 200, { ok: false, needTemplate: true, wrongTeam: ct.punya && !ct.match, error: ct.punya ? 'Contoh perintah berasal dari jadwal tim lain (U21/U18), bukan tim utama.' : 'FM belum punya contoh perintah pilih program di sesi ini.' });
-      PR_BUSY = true; let r; try { r = await jembatan(PR.applyLines(pick)); } finally { PR_BUSY = false; }
-      if (!r.ok) return send(res, 200, { ok: false, error: r.error });
-      PR_SENT.set(pick[0].start, Date.now());
-      const lines = r.hasil.split('\n').filter(l => /^(OK replay|GAGAL)/.test(l)), fail = lines.filter(l => l.startsWith('GAGAL'));
-      const log = readJSON(cfile('program-diterapkan.json'), {}); const at = new Date().toISOString();
-      pick.forEach((w, i) => { if (lines[i] && lines[i].startsWith('OK')) log[w.start] = { cat: w.pick.cat, idx: w.pick.idx, name: w.pick.name, at }; });
-      fs.writeFileSync(cfile('program-diterapkan.json'), JSON.stringify(log));
-      logLine('INFO', 'program mingguan diterapkan ke FM: ' + (pick.length - fail.length) + ' minggu, gagal ' + fail.length);
-      return send(res, 200, { ok: fail.length < pick.length, applied: pick.length - fail.length, failed: fail.length, failDetail: fail.slice(0, 3) });
+      PR_BUSY = true;
+      try {
+        if (b.undo) { const r = await PR.odaUndo(PL.oda, readJSON(UF, []), gd); if (r.ok) fs.writeFileSync(UF, '[]'); logLine('INFO', 'program mingguan dikembalikan: ' + (r.applied || 0)); return send(res, 200, r); }
+        const src = LT.findSrc(LOCAL, myClub()); const ofis = src ? readJSON(src.ofis, null) : null;
+        if (!ofis) return send(res, 200, { ok: false, error: 'Data Teknik Oda untuk klub ini belum ada.' });
+        const rd = await PL.oda('antrenman-oku', gd ? { oyunTarihi: gd } : {}, 90000); // baca segar: katalog & nama program minggu ini
+        if (!rd.tamam) return send(res, 200, { ok: false, error: 'Jadwal FM tidak terbaca: ' + (rd.hata || '?') });
+        if (rd.takimTur !== 0) return send(res, 200, { ok: false, error: 'Teknik Oda membaca jadwal tim lain (bukan tim utama). Buka jadwal tim utama di FM, lalu coba lagi.' });
+        const plan = PR.build({ local: LOCAL, ofis, gameDate: gd });
+        if (plan.source !== 'oda') return send(res, 200, { ok: false, error: 'Kalender latihan FM belum terbaca. Coba lagi sebentar lagi.' });
+        const r = await PR.odaApply(PL.oda, plan, b.starts, gd);
+        if (r.undo && r.undo.length) fs.writeFileSync(UF, JSON.stringify(r.undo));
+        if (r.applied) { const log = readJSON(cfile('program-diterapkan.json'), {}), at = new Date().toISOString(); for (const w of r.weeks) log[w.start || w.week] = { name: w.name, at }; fs.writeFileSync(cfile('program-diterapkan.json'), JSON.stringify(log)); }
+        logLine('INFO', 'program mingguan (Oda): ' + (r.applied || 0) + ' minggu' + (r.failed && r.failed.length ? ', gagal ' + r.failed.length + ' (' + r.failed[0].why + ')' : '') + (r.error ? ' — ' + r.error : ''));
+        return send(res, 200, { ...r, undo: undefined, canUndo: !!(r.undo && r.undo.length) });
+      } catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+      finally { PR_BUSY = false; }
     }
     if (p === '/api/latihan/individu') {
       const src = LT.findSrc(LOCAL, myClub()), season = src && src.season ? readJSON(src.season, null) : null, club = myClub();
@@ -1086,6 +1092,19 @@ const server = http.createServer(async (req, res) => {
       try { const r = await MP.pasang(list, cfile('mentor-batal.json')); logLine('INFO', 'mentor pasang ' + list.map(x => x.name).join(', ') + ' → ' + (r.ok ? 'ok grup ' + r.grup : r.error)); return send(res, 200, r); }
       catch (e) { return send(res, 200, { ok: false, error: e.message }); }
     }
+    if (p === '/api/mentor/ganti-semua' && req.method === 'POST') { // ganti semua kelompok FM dengan saran (kelompok lama dicadangkan)
+      const b = await body(req); const club = myClub();
+      if (laga()) return send(res, 200, { ok: false, error: 'Sedang di dalam laga. Coba lagi setelah laga selesai.' });
+      const groups = (b.groups || []).map(ids => (ids || []).map(Number).map(id => DB.byId.get(id)).filter(x => x && x.club === club).map(x => ({ name: x.name, dbi: x.dbi })));
+      if (!groups.length || groups.some((g, i) => g.length !== (b.groups[i] || []).length)) return send(res, 200, { ok: false, error: 'Hanya pemain klub Anda yang bisa dimasukkan.' });
+      try { const r = await MP.gantiSemua(groups, cfile('mentor-batal.json'), cfile('mentor-cadangan.json')); logLine('INFO', 'mentor ganti semua: hapus ' + (r.removed || 0) + ', pasang ' + (r.res || []).filter(x => x.ok).length + '/' + groups.length + (r.error ? ' — ' + r.error : '')); return send(res, 200, r); }
+      catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+    }
+    if (p === '/api/mentor/pulihkan' && req.method === 'POST') {
+      if (laga()) return send(res, 200, { ok: false, error: 'Sedang di dalam laga. Coba lagi setelah laga selesai.' });
+      try { const r = await MP.pulihkanSemua(cfile('mentor-batal.json'), cfile('mentor-cadangan.json')); logLine('INFO', 'mentor pulihkan: ' + (r.made || 0) + '/' + (r.total || 0) + (r.error ? ' — ' + r.error : '')); return send(res, 200, r); }
+      catch (e) { return send(res, 200, { ok: false, error: e.message }); }
+    }
     if (p === '/api/mentor/batal' && req.method === 'POST') {
       if (laga()) return send(res, 200, { ok: false, error: 'Sedang di dalam laga. Coba lagi setelah laga selesai.' });
       try { const r = await MP.batal(cfile('mentor-batal.json')); logLine('INFO', 'mentor batal → ' + (r.ok ? 'ok' : r.error)); return send(res, 200, r); }
@@ -1094,7 +1113,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/mentor/fm') { // kelompok mentor yang sekarang ada di FM (hanya baca)
       try { const mine = DB.players.filter(x => x.club === myClub() && !x.teamType && x.dbi > 0 && x.dbi < 4294967295); const byDbi = new Map(mine.map(x => [x.dbi, x]));
         const st = await MP.status(mine.slice(0, 40).map(x => x.dbi));
-        return send(res, 200, { ok: true, izin: true,gruplar: (st.gruplar || []).map(g => ({ sira: g.sira, enFazla: g.enFazla, pemain: (g.oyuncular || []).map(d => { const x = byDbi.get(d); return x ? { id: x.id, name: x.name } : { name: '#' + d }; }) })), batal: (() => { try { return JSON.parse(fs.readFileSync(cfile('mentor-batal.json'), 'utf8'))[0] || null; } catch { return null; } })() }); }
+        return send(res, 200, { ok: true, izin: true, cadangan: fs.existsSync(cfile('mentor-cadangan.json')), gruplar: (st.gruplar || []).map(g => ({ sira: g.sira, enFazla: g.enFazla, pemain: (g.oyuncular || []).map(d => { const x = byDbi.get(d); return x ? { id: x.id, name: x.name } : { name: '#' + d }; }) })), batal: (() => { try { return JSON.parse(fs.readFileSync(cfile('mentor-batal.json'), 'utf8'))[0] || null; } catch { return null; } })() }); }
       catch (e) { return send(res, 200, { ok: false, error: e.message }); }
     }
     if (p === '/api/fasilitas') { // Fasilitas klub + perbandingan liga, dibaca dari memori FM (hanya baca)
@@ -1242,9 +1261,14 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/cheat/scope') { const s = resolveScope(q); return send(res, 200, { count: s.length, sample: s.slice(0, 5).map(x => x.name) }); }
     if (p === '/api/app-update') { // cek rilis terbaru Asisten di GitHub (publik); POST {open:1} membuka halaman unduhan
+      const pb = req.method === 'POST' ? await body(req) : {};
+      if (pb.install) { // tombol OK di pemberitahuan "Asisten harus diperbarui"
+        if (!installedHere()) return send(res, 400, { error: 'Update senyap hanya untuk Asisten yang dipasang lewat Setup.' });
+        installUpdate().catch(e => logLine('WARN', 'update: ' + e.message)); return send(res, 200, { ok: true });
+      }
       if (req.method === 'POST') { const u = APP_UPD && APP_UPD.url; if (!u || !u.startsWith('https://github.com/Patimua/asisten-fm27/')) return send(res, 400, { error: 'Tautan update tidak tersedia' }); require('child_process').spawn('cmd.exe', ['/c', 'start', '', u], { windowsHide: true, detached: true, stdio: 'ignore' }).unref(); return send(res, 200, { ok: true }); }
       const extra = () => ({ auto: installedHere() ? { state: AUTO.state, latest: AUTO.latest, error: AUTO.error } : null, done: updateDone() });
-      try { const u = await appUpdate(q.force === '1'); if (q.force === '1' && u.newer) autoUpdate().catch(() => { }); return send(res, 200, { ...u, asset: u.asset && { name: u.asset.name, size: u.asset.size }, ...extra() }); }
+      try { const u = await appUpdate(q.force === '1'); return send(res, 200, { ...u, asset: u.asset && { name: u.asset.name, size: u.asset.size }, ...extra() }); }
       catch (e) { return send(res, 200, { current: APP.version, error: e.message, ...extra() }); }
     }
     if (p === '/api/versi') { try { return send(res, 200, await VS.status(q.force === '1')); } catch (e) { return send(res, 200, { app: APP, mode: 'error', msg: e.message }); } }

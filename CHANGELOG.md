@@ -2,6 +2,17 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.38 — 10 Des 2026
+- **Update senyap seperti Teknik Oda:** muncul pemberitahuan *Asisten harus diperbarui* → klik **OK** → Asisten mengunduh & memasang sendiri di belakang layar, menutup, menampilkan notifikasi *Update selesai* beberapa detik, lalu terbuka lagi.
+- **Mulai jauh lebih cepat:** Asisten siap dalam ±5 detik (sebelumnya bisa lebih dari 45 detik).
+- **Cocok dengan FM 27.2** (patch Epic terbaru): pembacaan memori & data Teknik Oda sudah diuji di versi baru.
+- **Latihan → Program mingguan ke FM** lewat Teknik Oda: pasang program untuk semua minggu yang berbeda sekaligus, bisa dikembalikan (↩️). Minggu yang sesinya sudah diubah manual ("Dimodifikasi") dilewati dengan aman.
+- **Jadwal sesi lebih dari 1 pekan** kini bisa dipasang; hari sesudah laga (dikunci FM untuk pemulihan) otomatis dilewati, dan alasan penolakan FM ditampilkan dalam bahasa Indonesia.
+- **Mentoring → Pasang semua ke FM:** semua kelompok saran dipasang sekaligus. Kelompok lama di FM dicadangkan dulu dan bisa dipulihkan dengan **↩️ Pulihkan kelompok lama**. Bila FM sedang laga / ada jendela terbuka, proses berhenti dan membersihkan diri. Untuk hasil terbaik buka layar **Latihan → Mentoring** di FM saat memasang.
+- **Push CA→PA:** opsi baru **Maks 75%** (±180 hari game). Tombol 50% kini bernama *Sedang*.
+- **Tampilan lebih rapi di semua halaman:** bilah kategori Pusat Cheat tidak lagi menutupi isi, pilihan cepat berbentuk tombol, Keuangan Klub tersusun dalam kolom, warna tombol kecepatan terbaca jelas, tabel Kalender tidak bertumpuk, kartu ringkasan & kelompok mentor sejajar, notifikasi tidak menutupi bilah status.
+- Perbaikan: Medis → *Larangan bertanding* menampilkan pemain, sisa laga & kompetisi (sebelumnya tertulis "object Object"); indeks memori kosong tidak lagi tersimpan permanen.
+
 ## 27.1.37 — 5 Des 2026
 - **Update otomatis senyap:** Asisten tidak lagi menawarkan update. Versi baru diunduh dari rilis GitHub resmi, dicek keutuhannya, lalu dipasang sendiri tanpa jendela installer. Hanya muncul pemberitahuan *"Asisten FM27 sedang diperbarui"*, lalu Asisten terbuka lagi sendiri dan menampilkan apa yang baru. Data Anda tidak disentuh. Catatan proses: data\update.log.
 - **Buka otomatis saat FM27 dijalankan:** pengawas kecil kini juga membuka Asisten (dan Teknik Oda) begitu Football Manager 27 dinyalakan, bukan hanya saat Teknik Oda dibuka.
