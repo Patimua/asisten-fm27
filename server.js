@@ -96,6 +96,15 @@ const saveCfg = () => fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 2));
 
 // ---------------- Data ----------------
 let DB = { meta: null, players: [], staff: [], byId: new Map(), staffById: new Map(), mtime: 0, loadedAt: null, error: null, clubs: [] };
+// Tanggal game langsung dari memori FM (dibaca Asisten sendiri). Di FM 27.2 tanggal dari Teknik Oda v1.1.1 bisa macet
+// (offset belum disesuaikan) → bila tanggal Asisten lebih baru & masuk akal, itu yang dipakai semua fitur.
+let LIVE_DATE = null; // { iso, pid, at }
+function applyLiveDate() {
+  const m = DB.meta; if (!m || !LIVE_DATE) return;
+  const oda = String(m.odaGameDate || m.gameDate || '').slice(0, 10);
+  if (!m.odaGameDate) m.odaGameDate = oda;
+  if (LIVE_DATE.iso > oda && LIVE_DATE.iso.slice(0, 4) - oda.slice(0, 4) <= 1) { m.gameDate = LIVE_DATE.iso; m.gameDateSource = 'asisten-memori'; m.gameYear = Number(LIVE_DATE.iso.slice(0, 4)); }
+}
 
 function monthsUntil(dateStr, ref) {
   if (!dateStr) return null;
@@ -171,6 +180,7 @@ function loadDump() {
       byId: new Map(players.map(p => [p.id, p])), staffById: new Map(staff.map(s => [s.id, s])),
       clubs: Object.entries(clubCount).filter(([, n]) => n >= 11).map(([c]) => c).sort(),
     };
+    applyLiveDate();
     PL.setKisi(meta && meta.managerDbi); // ID manajer save ini → semua perintah ke Teknik Oda
     console.log(`[data] ${players.length} pemain, ${staff.length} staf dimuat (${Date.now() - t0} ms)`);
   } catch (e) {
@@ -688,6 +698,15 @@ function parseCT() {
 // ---------------- Cakupan cheat ----------------
 const Cheats = require('./lib/cheats');
 const CH = new Cheats(path.join(DATA_DIR));
+async function readLiveDate() {
+  try {
+    const st = await CH.status(); if (!st.ok) { LIVE_DATE = null; return; }
+    const v = await CH.gameDate(); const y = v >>> 16, doy = v & 0x1ff; if (!doy || doy > 367) return; // penghitung hari FM = tanggal layar + 1 (terlihat juga di log mod lain) → kurangi 1
+    const iso = new Date(Date.UTC(y, 0, doy - 1)).toISOString().slice(0, 10);
+    LIVE_DATE = { iso, pid: st.pid, at: Date.now() }; applyLiveDate();
+  } catch { }
+}
+setTimeout(readLiveDate, 8000); setInterval(readLiveDate, 60000);
 CH.getCareer = () => careerKey();
 CH.cfgFile = cfile; // youth intake per karier
 const { Versi, APP } = require('./lib/versi');
@@ -874,15 +893,21 @@ async function openInGame(person, kind) {
   try {
     const anchor = (DB.players.find(x => x.club === myClub() && x.teamType === 0 && x.dbi !== person.dbi) || person).dbi;
     const flag = path.join(EKLENTI, 'oyunda-ac.flag'), yanit = path.join(EKLENTI, 'oyunda-ac-yanit.json');
-    const t0 = Date.now(); fs.writeFileSync(flag, `ac;${person.dbi};<link=;${anchor}`);
     const sleep = ms => new Promise(r => setTimeout(r, ms));
-    while (fs.existsSync(flag) && Date.now() - t0 < 6000) await sleep(50);
-    if (fs.existsSync(flag)) { try { fs.unlinkSync(flag); } catch {} return { ok: false, pesan: 'FM tidak merespons (jangan minimalkan jendela FM)' }; }
     let r = {};
-    while (Date.now() - t0 < 8000) { try { r = JSON.parse(fs.readFileSync(yanit, 'utf8')); if ((r.zaman || 0) >= t0 - 1000) break; } catch {} await sleep(100); }
+    // Plugin Teknik Oda menanyakan status laga ke FM sebelum membuka profil; di FM 27.2 jawaban itu kadang terlambat → coba sampai 3 kali
+    for (let k = 0; k < 3; k++) {
+      if (k) await sleep(1200);
+      const t0 = Date.now(); fs.writeFileSync(flag, `ac;${person.dbi};<link=;${anchor}`);
+      while (fs.existsSync(flag) && Date.now() - t0 < 6000) await sleep(50);
+      if (fs.existsSync(flag)) { try { fs.unlinkSync(flag); } catch {} return { ok: false, pesan: 'FM tidak merespons (jangan minimalkan jendela FM)' }; }
+      r = {};
+      while (Date.now() - t0 < 9000) { try { r = JSON.parse(fs.readFileSync(yanit, 'utf8')); if ((r.zaman || 0) >= t0 - 1000) break; } catch {} await sleep(100); }
+      if (r.tamam || !/durumu/.test(r.hata || '')) break;
+    }
     if (r.tamam) return { ok: true, pesan: 'Profil dibuka di FM27' };
     let why = r.hata || 'plugin tidak memberi jawaban';
-    if (/durumu/.test(why)) why = 'status laga belum terbaca, coba sekali lagi';
+    if (/durumu/.test(why)) why = 'FM tidak menjawab pertanyaan status laga dari Teknik Oda (sudah dicoba 3×). Teknik Oda v1.1.1 belum resmi mendukung FM 27.2. Pastikan FM tidak sedang memproses hari/berlibur, lalu coba lagi; bila tetap gagal, tunggu update Teknik Oda';
     else if (/yok/.test(why)) why = 'layar FM tidak memuat nama yang bisa diklik; buka layar Skuad atau Portal';
     return { ok: false, pesan: why };
   } finally { OPEN_BUSY = false; }
@@ -978,6 +1003,7 @@ const server = http.createServer(async (req, res) => {
       try { r.program = PR.build({ local: LOCAL, ofis, gameDate: DB.meta && DB.meta.gameDate }); r.program.applied = readJSON(cfile('program-diterapkan.json'), {}); } catch (e) { r.program = { ok: false, error: e.message }; logLine('WARN', 'program mingguan: ' + e.message); }
       return send(res, 200, r);
     }
+    if (p === '/api/apa-baru') { const fl = path.join(DATA_DIR, 'baru-diperbarui.flag'); const baru = fs.existsSync(fl); if (baru) { try { fs.unlinkSync(fl); } catch { } } return send(res, 200, { baru }); } // dipasang installer saat update senyap
     if (p === '/api/changelog') { try { return send(res, 200, { md: fs.readFileSync(path.join(__dirname, 'CHANGELOG.md'), 'utf8') }); } catch { return send(res, 200, { md: '' }); } }
     if (p === '/api/jembatan') {
       if (req.method === 'POST') { const b = await body(req); const lines = (b.lines || []).map(String).filter(Boolean).slice(0, 200); if (!lines.length) return send(res, 400, { error: 'tidak ada perintah' }); return send(res, 200, await jembatan(lines)); }

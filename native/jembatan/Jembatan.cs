@@ -15,7 +15,7 @@ using FM.GamePlugin;
 using SI.Interop;
 using SI.Core;
 
-[BepInPlugin("asisten.fm27.jembatan", "Asisten FM27 Jembatan", "0.2.0")]
+[BepInPlugin("asisten.fm27.jembatan", "Asisten FM27 Jembatan", "0.3.0")]
 public class JembatanPlugin : BasePlugin
 {
     public static string Dir;
@@ -33,17 +33,21 @@ public class JembatanPlugin : BasePlugin
         try
         {
             var h = new Harmony("asisten.fm27.jembatan");
-            h.PatchAll(typeof(KaitEvent));
-            h.PatchAll(typeof(KaitTick));
+            // Tiap kait dipasang sendiri: bila satu metode FM berubah nama (mis. Tick hilang di FM 27.2), kait lain tetap jalan.
+            try { h.PatchAll(typeof(KaitEvent)); } catch (Exception e) { L.LogError("Kait SendEvent gagal: " + e.Message); }
+            var t = typeof(GameInteropSubsystem); MethodInfo detak = null; string nama = null;
+            foreach (var n in new[] { "Tick", "ProcessReplies", "SendRequests" }) { detak = AccessTools.Method(t, n); if (detak != null) { nama = n; break; } }
+            if (detak != null) h.Patch(detak, null, new HarmonyMethod(typeof(KaitTick).GetMethod("Postfix", BindingFlags.NonPublic | BindingFlags.Static)));
+            else L.LogError("Tidak ada metode detak di GameInteropSubsystem");
             Status("aktif");
-            L.LogInfo("Jembatan Asisten v0.2 aktif (inti). Logika dimuat dari " + Dir);
+            L.LogInfo("Jembatan Asisten v0.3 aktif (inti, detak lewat " + nama + "). Logika dimuat dari " + Dir);
         }
         catch (Exception e) { Status("gagal " + e); L.LogError("Jembatan gagal: " + e); }
     }
 
     public static void Status(string s)
     {
-        try { File.WriteAllText(Path.Combine(Dir, "status.txt"), s + " " + System.DateTime.Now.ToString("s") + "\ninti 0.2.0\nlogika: " + logicStatus); } catch { }
+        try { File.WriteAllText(Path.Combine(Dir, "status.txt"), s + " " + System.DateTime.Now.ToString("s") + "\ninti 0.3.0\nlogika: " + logicStatus); } catch { }
     }
 
     // Muat ulang logika bila berkasnya berubah (dimuat dari bytes, jadi berkas tidak terkunci)
@@ -82,8 +86,7 @@ public class JembatanPlugin : BasePlugin
     }
 }
 
-// Detak di thread utama: menumpang GameInteropSubsystem.Tick() (dipanggil FM tiap frame), dibatasi ±0,5 dtk
-[HarmonyPatch(typeof(GameInteropSubsystem), "Tick")]
+// Detak di thread utama: menumpang GameInteropSubsystem.Tick() — di FM 27.2 ProcessReplies() — (dipanggil FM tiap frame), dibatasi ±0,5 dtk. Dipasang manual di Load().
 public static class KaitTick
 {
     static int last;

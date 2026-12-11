@@ -2211,7 +2211,7 @@ async function pCheat(page) {
       const m = v.match(/#(\d+)$/); S.value = m ? m[1] : '';
     } else S.value = $('#scVal').value.trim();
     const sc = await api('/api/cheat/scope?' + new URLSearchParams(Object.entries(scope()).filter(([, v]) => v !== '')));
-    $('#scCount').textContent = `${sc.count.toLocaleString('id')} ${S.kind === 'S' ? 'staf' : 'pemain'} dalam cakupan${sc.sample.length ? ' · ' + sc.sample.slice(0, 3).join(', ') : ''}`;
+    if (!$('#scCount')) return; $('#scCount').textContent = `${sc.count.toLocaleString('id')} ${S.kind === 'S' ? 'staf' : 'pemain'} dalam cakupan${sc.sample.length ? ' · ' + sc.sample.slice(0, 3).join(', ') : ''}`;
   };
   page.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { S.kind = b.dataset.kind; page.querySelectorAll('[data-kind]').forEach(x => x.classList.toggle('on', x === b)); $('#actP').style.display = S.kind === 'P' ? '' : 'none'; $('#actS').style.display = S.kind === 'S' ? '' : 'none'; markPanels(); buildTabs(page); refreshCount(); });
   $('#scType').onchange = e => { S.type = e.target.value; $('#scVal').value = ''; fillList(); refreshCount(); };
@@ -2284,7 +2284,7 @@ async function pCheat(page) {
     $('#yList').innerHTML = src.slice(0, 800).map(x => `<option value="${esc(x.k)}">${x.n} pemain</option>`).join('');
   };
   const yLoad = async () => {
-    Y = await api('/api/youth').catch(() => null); if (!Y) return;
+    Y = await api('/api/youth').catch(() => null); if (!Y || !page.isConnected) return;
     const sc = Y.scope || { type: 'myclub' }; $('#yType').value = sc.type || 'myclub'; $('#yVal').value = sc.value || ''; yFill(); yDraw();
   };
   const ySet = async o => {
@@ -2304,7 +2304,7 @@ async function pCheat(page) {
   // ---- Hancurkan Tim ----
   let cbP = 2;
   $('#cbList').innerHTML = LISTS.clubs.slice(0, 1500).map(x => `<option value="${esc(x.k)}">`).join('');
-  const cbStat = async () => { const s = await api('/api/comeback').catch(() => null); if (s && s.next && !$('#cbOpp').value && !$('#cbOpp').dataset.t) { $('#cbOpp').value = s.next.club; $('#cbOpp').dataset.t = '1'; } const cw = $('#cbWarn'); if (cw) { cw.className = 'note ' + (s && s.live ? 'bad-note' : 'warn'); cw.innerHTML = s && s.live ? '⛔ <b>Laga sudah kick-off.</b> FM mengunci kemampuan pemain saat kick-off, jadi boost sekarang tidak berpengaruh.' : `✅ Aktifkan <b>sebelum kick-off</b>${s && s.next ? ` · laga berikutnya: <b>${esc(s.next.name)}</b> (${fmtDate(s.next.date)})` : ''}. Otomatis kembali setelah tanggal game berganti.`; $('#cbGo').disabled = !!(s && (s.live || s.active)); } $('#cbInfo').textContent = s && s.active ? `AKTIF${s.opp ? ' · lawan ' + s.opp : ''}` : ''; $('#cbBack').disabled = !(s && s.active); };
+  const cbStat = async () => { const s = await api('/api/comeback').catch(() => null); if (!page.isConnected || !$('#cbOpp')) return; if (s && s.next && !$('#cbOpp').value && !$('#cbOpp').dataset.t) { $('#cbOpp').value = s.next.club; $('#cbOpp').dataset.t = '1'; } const cw = $('#cbWarn'); if (cw) { cw.className = 'note ' + (s && s.live ? 'bad-note' : 'warn'); cw.innerHTML = s && s.live ? '⛔ <b>Laga sudah kick-off.</b> FM mengunci kemampuan pemain saat kick-off, jadi boost sekarang tidak berpengaruh.' : `✅ Aktifkan <b>sebelum kick-off</b>${s && s.next ? ` · laga berikutnya: <b>${esc(s.next.name)}</b> (${fmtDate(s.next.date)})` : ''}. Otomatis kembali setelah tanggal game berganti.`; $('#cbGo').disabled = !!(s && (s.live || s.active)); } $('#cbInfo').textContent = s && s.active ? `AKTIF${s.opp ? ' · lawan ' + s.opp : ''}` : ''; $('#cbBack').disabled = !(s && s.active); };
   cbStat();
   page.querySelectorAll('[data-cb]').forEach(b => b.onclick = () => { cbP = b.dataset.cb === 'max' ? 'max' : Number(b.dataset.cb); page.querySelectorAll('[data-cb]').forEach(x => x.classList.toggle('on', x === b)); });
   $('#cbGo').onclick = async () => {
@@ -2372,6 +2372,7 @@ async function pCheat(page) {
   const finClub = () => (S.type === 'club' && S.value ? S.value : '');
   const loadFin = async () => {
     const f = await api('/api/cheat/finance' + (finClub() ? '?club=' + encodeURIComponent(finClub()) : ''));
+    if (!page.isConnected || !$('#finClub')) return;
     $('#finClub').textContent = '· ' + (f.club || '');
     $('#finRead').innerHTML = f.error ? `<span class="bad">${esc(f.error)}</span>` : `<div class="grid g4"><div><small class="muted">Saldo bank</small><div class="big">${gbp(f.balance)}</div></div><div><small class="muted">Anggaran transfer</small><div class="big">${gbp(f.transfer)}</div></div><div><small class="muted">Anggaran gaji / minggu</small><div class="big">${gbp(f.wageBudget)}</div></div><div><small class="muted">Pengeluaran gaji / minggu</small><div class="big">${gbp(f.wageBill)}</div><small class="${f.wageBudget - f.wageBill < 0 ? 'bad' : 'muted'}">Tersedia ${gbp(f.wageBudget - f.wageBill)}</small></div></div>`;
     return f;
@@ -2429,10 +2430,10 @@ async function cekUpdate(manual) {
     if (u.auto.state === 'downloading' || u.auto.state === 'installing' || cekUpdate.asking) return;
     if (u.auto.state === 'error' && manual) toast('Update gagal: ' + u.auto.error, 'err');
     cekUpdate.asking = true;
-    const go = await ask({ icon: '⬆️', title: 'Asisten harus diperbarui', ok: 'OK', cancel: null,
-      body: `<div style="text-align:center"><b style="font-size:16px;color:var(--accent,#2bd47d)">Versi ${esc(u.latest)}</b><div class="muted" style="margin:4px 0 10px">Versi Anda sekarang ${esc(u.current)}</div>Klik <b>OK</b>: pembaruan diunduh dan dipasang di latar. Asisten akan tertutup sebentar, lalu terbuka lagi sendiri. Data Anda tidak disentuh.</div>` });
-    cekUpdate.asking = false;
-    if (!go) return; // Esc / klik di luar: ditanyakan lagi saat Asisten dibuka berikutnya
+    // Tanpa klik: pop-up pemberitahuan, unduh & pasang senyap langsung berjalan. Asisten tertutup sebentar lalu terbuka lagi,
+    // kemudian pop-up "Apa yang baru" muncul sendiri (lihat cekApaBaru).
+    ask({ icon: '⬆️', title: 'Update tersedia: versi ' + u.latest, ok: 'Tutup', cancel: null,
+      body: `<div style="text-align:center"><div class="muted" style="margin:0 0 10px">Versi Anda sekarang ${esc(u.current)}</div><div class="loading" style="justify-content:center"><div class="spinner"></div>Mengunduh & memasang otomatis…</div><div class="muted" style="margin-top:10px;font-size:12.5px">Asisten akan tertutup sebentar lalu terbuka lagi sendiri. Data Anda tidak disentuh.</div></div>` });
     try { await post('/api/app-update', { install: 1 }); } catch (e) { return toast('Update gagal dimulai: ' + e.message, 'err'); }
     const watch = async () => { // hanya untuk melaporkan kegagalan; bila berhasil, installer menutup Asisten
       let s; try { s = (await api('/api/app-update')).auto; } catch { return; }
@@ -2450,6 +2451,19 @@ async function cekUpdate(manual) {
   else localStorage.setItem('asisten.updSkip', u.latest);
 }
 window.cekUpdate = cekUpdate;
+// Setelah update: pop-up "Apa yang baru" untuk versi ini muncul sekali, otomatis
+async function cekApaBaru() {
+  let v = ''; try { v = (await api('/api/versi')).app.version; } catch { return; } if (!v) return;
+  const last = localStorage.getItem('asisten.verTerakhir'); localStorage.setItem('asisten.verTerakhir', v);
+  let baru = false; try { baru = (await api('/api/apa-baru')).baru; } catch { }
+  if (!baru && (!last || last === v)) return;
+  let md = ''; try { md = (await api('/api/changelog')).md || ''; } catch { return; }
+  const i = md.indexOf('## ' + v); if (i < 0) return; const j = md.indexOf('\n## ', i + 3); const sec = md.slice(i, j < 0 ? undefined : j);
+  const fmt = t => esc(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<i>$1</i>');
+  const html = sec.split(/\r?\n/).slice(1).filter(l => l.trim()).map(l => l.startsWith('- ') ? `<div style="margin:4px 0">• ${fmt(l.slice(2))}</div>` : `<div style="margin:2px 0 2px 18px">◦ ${fmt(l.replace(/^\s*-\s*/, ''))}</div>`).join('');
+  await ask({ icon: '🎉', title: 'Update selesai — apa yang baru di v' + v, ok: 'Mantap', cancel: null, body: `<div style="max-height:60vh;overflow:auto;text-align:left;font-size:13px;line-height:1.5">${html}</div>` });
+}
+setTimeout(cekApaBaru, 2500);
 setTimeout(() => cekUpdate(false), 6000); setInterval(() => cekUpdate(false), 6 * 3600e3);
 
 // ---------- Pengaturan ----------

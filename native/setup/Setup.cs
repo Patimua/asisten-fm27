@@ -109,7 +109,8 @@ static class Installer
     public static void StopRunning(string dir)
     {
         try { var rq = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:2728/api/shutdown"); rq.Method = "POST"; rq.Timeout = 2500; rq.ContentLength = 0; rq.Proxy = null; using (rq.GetResponse()) { } } catch { }
-        foreach (var n in new[] { "capa", "balon", "kolom", "pengawas", "fokus", "Asisten FM27" }) foreach (var p in Process.GetProcessesByName(n)) { try { p.Kill(); } catch { } }
+        // Hentikan lalu TUNGGU sampai benar-benar keluar (WebView2 butuh beberapa detik melepas berkas), maks ±8 dtk per proses
+        foreach (var n in new[] { "capa", "balon", "kolom", "pengawas", "fokus", "Asisten FM27" }) foreach (var p in Process.GetProcessesByName(n)) { try { if (p.Id == Process.GetCurrentProcess().Id) continue; p.Kill(); p.WaitForExit(8000); } catch { } }
         try
         {
             var dl = dir.ToLowerInvariant();
@@ -135,6 +136,7 @@ static class Installer
         using (var st = Res.Open(zipRes))
         using (var z = new ZipArchive(st, ZipArchiveMode.Read))
         {
+            try { foreach (var o in Directory.GetFiles(dir, "*.lama-*", SearchOption.AllDirectories)) try { File.Delete(o); } catch { } } catch { }
             int i = 0, n = z.Entries.Count;
             foreach (var e in z.Entries)
             {
@@ -147,7 +149,15 @@ static class Installer
                 for (int t = 0; ; t++)
                 {
                     try { e.ExtractToFile(dst, true); break; }
-                    catch (IOException) { if (t >= 5) throw; Thread.Sleep(500); }
+                    catch (IOException)
+                    {
+                        if (t < 10) { Thread.Sleep(500); continue; }
+                        // Masih terkunci (mis. exe yang sedang berjalan): Windows mengizinkan berkas terkunci DIGANTI NAMA → pindahkan, lalu tulis yang baru
+                        var old = dst + ".lama-" + DateTime.Now.Ticks;
+                        File.Move(dst, old);
+                        try { File.SetAttributes(old, FileAttributes.Hidden); } catch { }
+                        e.ExtractToFile(dst, true); break;
+                    }
                 }
                 if (progress != null) progress(i * 100 / n);
             }
@@ -383,6 +393,7 @@ static class Silent
             Installer.StopRunning(dir);
             Installer.Extract("app.zip", dir, null, true);
             if (Directory.Exists(Path.Combine(dir, "native", "jembatan"))) Installer.Extract("jembatan.zip", Path.Combine(dir, "native", "jembatan"), null, false);
+            try { Directory.CreateDirectory(Path.Combine(dir, "data")); File.WriteAllText(Path.Combine(dir, "data", "baru-diperbarui.flag"), DateTime.Now.ToString("s")); } catch { } // → pop-up "Apa yang baru" saat Asisten terbuka lagi
             var un = Path.Combine(dir, "Uninstall Asisten FM27.exe");
             try { File.Copy(Application.ExecutablePath, un, true); } catch { }
             Installer.Register(dir, un);

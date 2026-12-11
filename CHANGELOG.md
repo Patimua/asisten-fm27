@@ -2,6 +2,15 @@
 
 Format versi: `27.1.x` = untuk **Football Manager 27 versi 27.1**, build Asisten ke-x.
 
+## 27.1.39 — 11 Des 2026
+- **Update sepenuhnya otomatis, tanpa klik:** saat ada versi baru muncul pop-up pemberitahuan, lalu Asisten langsung mengunduh dan memasang update secara senyap, tertutup sebentar, terbuka lagi sendiri, dan menampilkan pop-up **Apa yang baru** untuk versi tersebut.
+- **Jembatan untuk FM 27.2:** patch FM 27.2 menghapus metode yang dipakai Jembatan, sehingga plugin gagal dimuat seluruhnya. Kini tiap kait dipasang sendiri-sendiri dan detak memakai metode pengganti di FM 27.2. Berlaku setelah FM ditutup lalu dibuka lagi (plugin terpasang otomatis saat FM tertutup).
+- **Buka di FM:** bila FM terlambat menjawab pertanyaan status laga dari Teknik Oda, Asisten kini mencoba sampai 3 kali dan menjelaskan penyebabnya dengan jelas (Teknik Oda v1.1.1 belum resmi mendukung FM 27.2).
+- **Tanggal game selalu terbaru:** di FM 27.2 tanggal dari Teknik Oda bisa macet. Asisten kini membaca tanggal langsung dari memori FM, sehingga kontrak, umur, jadwal, dan Mode Karier memakai tanggal yang benar.
+- **Label versi FM benar:** status kini menampilkan *FM 27.2 — terverifikasi* (sebelumnya tetap tertulis 27.1).
+- **Update senyap lebih andal:** saat memperbarui, Asisten menunggu sampai benar-benar tertutup. Bila sebuah berkas masih terkunci, berkas lama dipindahkan dulu lalu diganti, sehingga update tidak gagal lagi karena *Asisten FM27.exe terkunci*.
+- **Perbaikan tampilan:** tidak ada lagi error di latar belakang saat berpindah halaman cepat dari Pusat Cheat / Akademi / Comeback / Keuangan.
+
 ## 27.1.38 — 10 Des 2026
 - **Update senyap seperti Teknik Oda:** muncul pemberitahuan *Asisten harus diperbarui* → klik **OK** → Asisten mengunduh & memasang sendiri di belakang layar, menutup, menampilkan notifikasi *Update selesai* beberapa detik, lalu terbuka lagi.
 - **Mulai jauh lebih cepat:** Asisten siap dalam ±5 detik (sebelumnya bisa lebih dari 45 detik).
